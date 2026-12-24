@@ -1,0 +1,20 @@
+# 40 x 20 x 10 box from quads. The last face counts its corners from the end.
+mtllib box.mtl
+o Box
+v 0 0 0
+v 40 0 0
+v 40 20 0
+v 0 20 0
+v 0 0 10
+v 40 0 10
+v 40 20 10
+v 0 20 10
+g sides
+usemtl orange
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
+g ends
+f 4 3 2 1
+f -4 -3 -2 -1
