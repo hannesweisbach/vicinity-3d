@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises';
+import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
 const production = process.argv.includes('--production');
@@ -35,6 +36,21 @@ const targets = [
 ];
 
 await rm('dist', { recursive: true, force: true });
+
+// The STEP kernel stays a separate, replaceable file next to its licence texts.
+const occt = fileURLToPath(new URL('../', import.meta.resolve('occt-wasm')));
+await mkdir('dist/occt', { recursive: true });
+await Promise.all(
+	[
+		'dist/occt-wasm.wasm',
+		'LICENSE-MIT',
+		'LICENSE_LGPL_21.txt',
+		'LICENSE_RAPIDJSON.txt',
+		'OCCT_LGPL_EXCEPTION.txt',
+		'SOURCE.txt',
+	].map((file) => copyFile(occt + file, `dist/occt/${file.replace('dist/', '')}`)),
+);
+
 if (watch) {
 	for (const target of targets) {
 		await (await esbuild.context(target)).watch();
