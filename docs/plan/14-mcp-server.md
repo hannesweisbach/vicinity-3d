@@ -29,7 +29,7 @@ Agents read and answer annotations and ask about geometry, also without VS Code 
 
 ## Watch out
 
-- Only the protocol may go to standard output; logs go to standard error.
+- Only the protocol may go to standard output; logs go to standard error. Load the STEP kernel only through `src/core/occt.ts`, which silences its output.
 - Relative paths start at the project folder of the client.
 - Write only `*.notes.json` files.
 - Keep answers short; offer filters and limits.

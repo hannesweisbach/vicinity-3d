@@ -11,7 +11,7 @@ webview (three.js) ◄─ geometry          └─ reads model and notes itself,
 
 - **One geometry model.** Each parser produces a `ModelDoc` (parts tree, triangles, faces, edges, corners, units, up axis), so viewer and agent talk about the same geometry.
 - **Parsing runs in Node, not in the webview**, so agent queries work without an open viewer.
-- **Coordinates stay in the file's own system.** Units and up axis are recorded, never silently converted. SolidCraft, for example, writes GLB in metres with Y up, while its design space is mm with Z up.
+- **Coordinates stay in the file's own system.** Units and up axis are recorded, never silently converted. The one exception is STEP, which the kernel always delivers in mm. SolidCraft, for example, writes GLB in metres with Y up, while its design space is mm with Z up.
 
 ```
 src/core/       model.ts, parsers/{step,stl,obj,gltf,dxf}.ts, segment.ts, vicinity.ts,
@@ -61,7 +61,7 @@ test/           unit, webview and MCP tests, fixtures
 ## Known facts (checked in December 2026; no need to research them again)
 
 - **Runtime:** VS Code 1.119 has Node 22.22, Chrome 142. SIMD, tail calls and WebAssembly exceptions, which `occt-wasm` needs, are present. The main development machine is an Intel Mac with integrated graphics, so keep rendering light.
-- **`occt-wasm` calls:** `importXCAFFromSTEP` (tree, names, colours), `meshShape` (triangles with `faceGroupsIndexed`), `wireframe(shape, {source: "triangulation"})` (edge lines with `edgeGroupsIndexed`), `surfaceData`, `curveData`, `ancestorsIndexed` (edge → faces). Use the *indexed* groups; hashes can collide. Release shapes after use. The wasm file is 21.5 MB, about 4.5 MB compressed.
+- **`occt-wasm` calls:** `importXCAFFromSTEP` (tree, names, colours), `meshShape` (triangles with `faceGroupsIndexed`), `wireframe(shape, {source: "triangulation"})` (edge lines with `edgeGroupsIndexed`), `surfaceData`, `curveData`, `ancestorsIndexed` (edge → faces). Use the *indexed* groups; hashes can collide. Release shapes after use. Two traps, both covered by `test/step-kernel.test.ts`: face groups count triangle *indices* (three per triangle), not triangles; and the normal from `surfaceData` ignores the face orientation, so use `surfaceNormal` for the outward direction. The wasm file is 21.5 MB, about 4.5 MB compressed.
 - **How agents select edges:** SolidCraft lists edges with midpoints in `body_topology` and accepts a midpoint for fillet and chamfer, in mm. MitCad filters by curve type, radius and adjoining surfaces. Hence the edge data in the format above.
 - **Claude Code:** its documentation says servers from VS Code's own MCP configuration must be added separately, so we register with `claude mcp add --scope user <name> -- <command>`. It shows images from tool results.
 - **MCP without Node:** VS Code's own binary runs scripts as Node with `ELECTRON_RUN_AS_NODE=1` (tested on macOS).
