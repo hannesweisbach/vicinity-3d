@@ -20,19 +20,38 @@ and coding agents. Built in work packages, one per agent session.
 3. `npm run check` must pass before you start. If it fails, repair that first.
 4. **Never push to `main`.** Every change goes through a feature branch and a pull
    request, also small fixes and documentation. Packages use the branch
-   `wp-NN-name`, one package per session. Commit after each working step.
+   `wp-NN-name`, one package per session. Commit after each working step, and
+   follow *Commits and pull requests* below.
 5. Finish only when the acceptance check passes. Set `Status: done`, fill in
    *Handoff notes* (what differs from the plan, what later packages must know),
    push and open a pull request. The user reviews and merges; never merge it
    yourself.
 6. **When your budget runs low:** commit, push, set `Status: in progress`, and
    write a *Resume here* note with the next concrete step and any failing test.
+   Do not open a pull request for review yet.
    An unfinished package with a good note is fine; a lost one is not.
 7. Interfaces from package 03 (`src/core/model.ts`, `src/shared/messages.ts`,
    `schemas/notes.schema.json`) change only together with an entry in
    `docs/decisions.md` and an update of every user in the same pull request.
 
 Status lives only in the package files. Do not add a second list.
+
+## Commits and pull requests
+
+The user merges without squashing, so every commit lands on `main` as it is.
+
+- One commit is one logical change with a message that says why. `npm run check`
+  passes at every commit.
+- **Refactoring and features go into separate pull requests.** If a package needs
+  existing code restructured, do that first on `wp-NN-refactor-topic`, without any
+  change in behaviour. The feature branch builds on it, and its pull request names
+  the refactoring it depends on. After the refactoring is merged, rebase the
+  feature branch onto `main`.
+- Only the feature pull request sets the package to `done`.
+- Tidy the branch before asking for review: fold "work in progress" and "fix typo"
+  commits into the commit they belong to. Rewriting your own feature branch with
+  `git push --force-with-lease` is fine until the review starts. After that, add
+  commits instead. Never rewrite `main`.
 
 ## Commands
 
