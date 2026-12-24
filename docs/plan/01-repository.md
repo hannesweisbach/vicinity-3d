@@ -23,12 +23,7 @@ A public repository with build, tests, CI and everything a fresh agent needs to 
 
 ## Handoff notes
 
-**Resume here:** the GitHub repository exists but is empty. The first push was refused with 403, because the access token has no write access to it. Once the user has changed that:
-
-1. `git push -u origin main`
-2. Check that `main` is the default branch on GitHub.
-3. Wait for CI on all three systems and repair what fails.
-4. Tick the last check, set `Status: done`, remove this note and push. Package 01 goes directly to `main`, because there is nothing to compare a pull request with.
+**Resume here:** the work is on branch `wp-01-repository`. `main` has only README, licence and git settings. Next: get CI green in the pull request on all three systems, tick the last check, set `Status: done` and remove this note. The user merges.
 
 For later packages:
 
