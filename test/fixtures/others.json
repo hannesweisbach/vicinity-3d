@@ -1,0 +1,233 @@
+{
+	"assembly.step": {
+		"units": "mm",
+		"up": "+Z",
+		"parts": {
+			"Plate": {
+				"color": [
+					0.2,
+					0.4,
+					0.8
+				],
+				"min": [
+					0,
+					0,
+					0
+				],
+				"max": [
+					40,
+					20,
+					5
+				],
+				"positions": [
+					[
+						0,
+						0,
+						0
+					]
+				]
+			},
+			"Bolt": {
+				"color": [
+					0.9,
+					0.6,
+					0.1
+				],
+				"radius": 3,
+				"length": 12,
+				"headRadius": 5,
+				"headHeight": 4,
+				"positions": [
+					[
+						10,
+						10,
+						5
+					],
+					[
+						30,
+						10,
+						5
+					]
+				]
+			}
+		},
+		"boundingBox": {
+			"min": [
+				0,
+				0,
+				-7
+			],
+			"max": [
+				40,
+				20,
+				9
+			]
+		}
+	},
+	"box-ascii.stl": {
+		"units": "unknown",
+		"triangles": 12,
+		"boundingBox": {
+			"min": [
+				0,
+				0,
+				0
+			],
+			"max": [
+				40,
+				20,
+				10
+			]
+		}
+	},
+	"box.obj": {
+		"units": "unknown",
+		"triangles": 12,
+		"groups": [
+			"sides",
+			"ends"
+		],
+		"color": [
+			1,
+			0.5,
+			0
+		],
+		"boundingBox": {
+			"min": [
+				0,
+				0,
+				0
+			],
+			"max": [
+				40,
+				20,
+				10
+			]
+		}
+	},
+	"box.glb": {
+		"units": "m",
+		"up": "+Y",
+		"triangles": 12,
+		"color": [
+			1,
+			0.5,
+			0
+		],
+		"boundingBox": {
+			"min": [
+				0.1,
+				0,
+				0
+			],
+			"max": [
+				0.14,
+				0.01,
+				0.02
+			]
+		}
+	},
+	"drawing.dxf": {
+		"units": "mm",
+		"layers": [
+			"OUTLINE",
+			"HOLES",
+			"NOTES"
+		],
+		"outline": {
+			"length": 275.70796326794897,
+			"roundedCorner": {
+				"center": [
+					70,
+					50
+				],
+				"radius": 10
+			}
+		},
+		"hole": {
+			"center": [
+				20,
+				15
+			],
+			"radius": 4
+		},
+		"arc": {
+			"center": [
+				60,
+				15
+			],
+			"radius": 5,
+			"startAngle": 30,
+			"endAngle": 120
+		},
+		"line": {
+			"start": [
+				10,
+				30
+			],
+			"end": [
+				40,
+				30
+			],
+			"colorIndex": 5
+		},
+		"ellipse": {
+			"center": [
+				40,
+				45
+			],
+			"majorRadius": 10,
+			"minorRadius": 5
+		},
+		"spline": {
+			"start": [
+				10,
+				5
+			],
+			"end": [
+				40,
+				5
+			],
+			"middle": [
+				25,
+				5
+			]
+		},
+		"nuts": [
+			{
+				"center": [
+					100,
+					10
+				],
+				"radius": 6
+			},
+			{
+				"center": [
+					100,
+					34
+				],
+				"radius": 6
+			}
+		],
+		"unsupported": {
+			"LEADER": 1
+		}
+	},
+	"map-coordinates.dxf": {
+		"units": "mm",
+		"line": {
+			"start": [
+				4500000,
+				5600000
+			],
+			"length": 0.01
+		},
+		"circle": {
+			"center": [
+				4500000.5,
+				5600000.5
+			],
+			"radius": 0.25
+		}
+	}
+}

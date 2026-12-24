@@ -1,0 +1,124 @@
+{
+	"units": "mm",
+	"up": "+Z",
+	"front": "-Y",
+	"base": {
+		"min": [
+			-40,
+			-30,
+			0
+		],
+		"max": [
+			40,
+			30,
+			8
+		]
+	},
+	"upright": {
+		"min": [
+			-40,
+			22,
+			8
+		],
+		"max": [
+			40,
+			30,
+			58
+		]
+	},
+	"gussets": {
+		"centersX": [
+			-30,
+			0,
+			30
+		],
+		"thickness": 6,
+		"leg": 25
+	},
+	"holes": {
+		"baseLeft": {
+			"center": [
+				-20,
+				-15,
+				4
+			],
+			"axis": "z",
+			"radius": 4,
+			"depth": 8
+		},
+		"baseRight": {
+			"center": [
+				20,
+				-15,
+				4
+			],
+			"axis": "z",
+			"radius": 4,
+			"depth": 8
+		},
+		"upright": {
+			"center": [
+				0,
+				26,
+				46
+			],
+			"axis": "y",
+			"radius": 6,
+			"depth": 8
+		}
+	},
+	"chamfer": {
+		"size": 2,
+		"edgeMidpoint": [
+			0,
+			-30,
+			8
+		],
+		"length": 80
+	},
+	"fillet": {
+		"radius": 5,
+		"edgeMidpoint": [
+			-40,
+			26,
+			58
+		],
+		"length": 8
+	},
+	"boundingBox": {
+		"min": [
+			-40,
+			-30,
+			0
+		],
+		"max": [
+			40,
+			30,
+			58
+		]
+	},
+	"volume": 74113.05322912664,
+	"faces": {
+		"plane": 18,
+		"cylinder": 4
+	},
+	"changed": {
+		"file": "bracket-changed.step",
+		"hole": "upright",
+		"radius": 8,
+		"volume": 73409.33647472253
+	},
+	"noHole": {
+		"file": "bracket-no-hole.step",
+		"removed": "baseRight",
+		"volume": 74515.17708878613
+	},
+	"meshes": {
+		"bracket-coarse.stl": {
+			"deflection": 0.5
+		},
+		"bracket-fine.stl": {
+			"deflection": 0.02
+		}
+	}
+}
