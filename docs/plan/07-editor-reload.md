@@ -33,6 +33,7 @@ The first usable viewer: open a file in VS Code and see it update when it change
 
 - Many tools save by writing a new file and renaming it. Watch the folder with a pattern, not only the file.
 - Models can lie outside the workspace.
+- Watch the `companions` of the model as well. The hash covers them too.
 - If package 05 is finished, include STEP. If not, note it here.
 
 ## Handoff notes

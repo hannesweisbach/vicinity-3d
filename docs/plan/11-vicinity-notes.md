@@ -13,6 +13,7 @@ The core of the project: turn a point into ranked candidates, and store annotati
 - `docs/architecture.md`, *Annotation format* and *Who the parts serve*
 - `src/core/model.ts`
 - `schemas/notes.schema.json`
+- `src/shared/notesFile.ts`
 
 ## Deliverables
 

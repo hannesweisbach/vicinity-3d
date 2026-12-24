@@ -12,6 +12,7 @@ Click, write an instruction, and see it in the notes file.
 
 - `src/core/vicinity.ts`
 - `src/core/notes.ts`
+- `src/shared/notesFile.ts`
 - Scene files in `webview/`
 - `src/extension/modelHost.ts`
 

@@ -11,6 +11,7 @@ Annotations stay useful after the agent has changed the model.
 ## Read first
 
 - `src/core/notes.ts`
+- `src/shared/notesFile.ts`
 - `src/core/vicinity.ts`
 - `src/extension/modelHost.ts`
 
@@ -27,7 +28,7 @@ Annotations stay useful after the agent has changed the model.
 
 ## Watch out
 
-- Never change the original point; store the new match next to it.
+- Never change the original point; store the new match next to it, in the field `match` of the pointer.
 - `ref` values are only valid for one file hash.
 - Compare kind, type, size and position. The order of faces in the file is not reliable.
 
