@@ -1,0 +1,92 @@
+{
+	"name": "vicinity-3d",
+	"displayName": "Vicinity 3D",
+	"description": "View STEP, STL, OBJ, glTF and DXF files, and point at geometry to give instructions to coding agents.",
+	"version": "0.0.1",
+	"publisher": "hannesweisbach",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/hannesweisbach/vicinity-3d.git"
+	},
+	"engines": {
+		"vscode": "^1.100.0"
+	},
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": true
+		}
+	},
+	"categories": [
+		"Visualization",
+		"Other"
+	],
+	"keywords": [
+		"3d",
+		"cad",
+		"step",
+		"stl",
+		"dxf",
+		"gltf",
+		"viewer",
+		"agent",
+		"mcp"
+	],
+	"main": "./dist/extension.cjs",
+	"contributes": {
+		"customEditors": [
+			{
+				"viewType": "vicinity3d.viewer",
+				"displayName": "Vicinity 3D",
+				"selector": [
+					{
+						"filenamePattern": "*.step"
+					},
+					{
+						"filenamePattern": "*.stp"
+					},
+					{
+						"filenamePattern": "*.stl"
+					},
+					{
+						"filenamePattern": "*.obj"
+					},
+					{
+						"filenamePattern": "*.glb"
+					},
+					{
+						"filenamePattern": "*.dxf"
+					}
+				],
+				"priority": "default"
+			},
+			{
+				"viewType": "vicinity3d.viewerOptional",
+				"displayName": "Vicinity 3D",
+				"selector": [
+					{
+						"filenamePattern": "*.gltf"
+					}
+				],
+				"priority": "option"
+			}
+		]
+	},
+	"scripts": {
+		"build": "node esbuild.mjs",
+		"watch": "node esbuild.mjs --watch",
+		"typecheck": "tsc -p . && tsc -p webview",
+		"test": "node --test \"test/**/*.test.ts\"",
+		"check": "npm run typecheck && npm test && npm run build",
+		"package": "npm run check && node esbuild.mjs --production && vsce package --no-dependencies"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.8",
+		"@types/vscode": "~1.100.0",
+		"@vscode/vsce": "^4.1.1",
+		"esbuild": "^0.28.2",
+		"typescript": "^7.1.2"
+	}
+}
