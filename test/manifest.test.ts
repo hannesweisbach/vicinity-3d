@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { MODEL_EXTENSIONS } from '../src/shared/formats.ts';
+import { NOTES_SUFFIX } from '../src/shared/notesFile.ts';
 
 interface CustomEditor {
 	viewType: string;
@@ -27,4 +28,10 @@ test('every view type in the manifest is registered in code', async () => {
 test('.gltf files keep opening as text', () => {
 	const editor = editors.find((e) => e.selector.some((s) => s.filenamePattern === '*.gltf'));
 	assert.equal(editor?.priority, 'option');
+});
+
+test('notes files of every model format are checked against the schema', async () => {
+	const [{ fileMatch, url }] = manifest.contributes.jsonValidation;
+	assert.deepEqual(fileMatch.toSorted(), MODEL_EXTENSIONS.map((e) => `*.${e}${NOTES_SUFFIX}`).toSorted());
+	assert.ok(JSON.parse(await readFile(new URL(`../${url}`, import.meta.url), 'utf8')).definitions);
 });

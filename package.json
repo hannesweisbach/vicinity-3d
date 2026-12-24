@@ -72,6 +72,20 @@
 				],
 				"priority": "option"
 			}
+		],
+		"jsonValidation": [
+			{
+				"fileMatch": [
+					"*.step.notes.json",
+					"*.stp.notes.json",
+					"*.stl.notes.json",
+					"*.obj.notes.json",
+					"*.gltf.notes.json",
+					"*.glb.notes.json",
+					"*.dxf.notes.json"
+				],
+				"url": "./schemas/notes.schema.json"
+			}
 		]
 	},
 	"scripts": {
@@ -86,6 +100,7 @@
 		"@types/node": "^22.20.8",
 		"@types/vscode": "~1.100.0",
 		"@vscode/vsce": "^4.1.1",
+		"ajv": "^8.20.0",
 		"esbuild": "^0.28.2",
 		"occt-wasm": "5.28.0",
 		"typescript": "^7.1.2"

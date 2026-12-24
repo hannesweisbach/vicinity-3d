@@ -1,5 +1,6 @@
 **
 !dist/**
+!schemas/**
 !LICENSE
 !README.md
 !package.json

@@ -16,7 +16,7 @@ webview (three.js) ◄─ geometry          └─ reads model and notes itself,
 ```
 src/core/       model.ts, parsers/{step,stl,obj,gltf,dxf}.ts, segment.ts, vicinity.ts,
                 notes.ts, reanchor.ts, measure.ts
-src/shared/     messages.ts (host ↔ webview, host ↔ MCP)
+src/shared/     messages.ts (host ↔ webview, host ↔ MCP), notesFile.ts (format of the notes)
 src/extension/  extension.ts, editorProvider.ts, modelHost.ts, bridge.ts, launcher.ts
 src/worker/     parse.ts
 src/mcp/        server.ts
@@ -24,6 +24,8 @@ webview/        scene, camera, picking, palettes, annotations, compare, section,
 schemas/        notes.schema.json
 test/           unit, webview and MCP tests, fixtures
 ```
+
+The formats are fixed in `src/core/model.ts`, `src/shared/notesFile.ts` with `schemas/notes.schema.json`, and `src/shared/messages.ts`. Their comments hold the rules. Parser tests run their result through `test/helpers/check-model.ts`.
 
 **Libraries:** `three` 0.188, `three-mesh-bvh` 0.10, `occt-wasm` 5.28.0 (pinned exactly), `@gltf-transform/core`, `dxf-parser` 1.1, `@modelcontextprotocol/sdk`. Tooling follows PDF Live: esbuild, TypeScript, `node --test`, `playwright-core`, `vsce`, `ovsx`, `engines.vscode ^1.100.0`.
 
@@ -33,7 +35,7 @@ test/           unit, webview and MCP tests, fixtures
 {
   "schema": "vicinity-3d/notes@1",
   "about": "Points are approximate. Use the instruction to decide which nearby candidate is meant; ask if unclear.",
-  "model":  { "file": "bracket.step", "sha256": "…", "units": "mm", "up": "+Z" },
+  "model": { "file": "bracket.step", "units": "mm", "up": "+Z" },
   "source": { "file": "bracket.sc" },
   "annotations": [{
     "id": "a1", "status": "open", "instruction": "add chamfer",
@@ -41,13 +43,21 @@ test/           unit, webview and MCP tests, fixtures
       "point": [42.1, 18.7, 10.0], "normal": [0, 0, 1],
       "radius": 1.8,                       // from zoom level: closer zoom = more precise
       "where": "top, right, rear",         // position within the bounding box
-      "candidates": [
-        { "ref": "f12", "kind": "face", "distance": 0,   "surface": "plane", "normal": [0,0,1], "area": 960 },
+      "candidates": [                      // nearest first
+        { "ref": "f12", "kind": "face", "distance": 0, "surface": "plane", "normal": [0, 0, 1],
+          "area": 960, "center": [30.7, 0, 10] },
         { "ref": "e31", "kind": "edge", "distance": 0.6, "curve": "line", "length": 40,
-          "midpoint": [42.7, 0, 10], "between": ["plane", "plane"], "convex": true }
-      ]
+          "midpoint": [42.7, 0, 10], "between": ["plane", "plane"], "convex": true },
+        { "ref": "e30", "kind": "edge", "distance": 1.3, "curve": "line", "length": 24,
+          "midpoint": [30.7, 20, 10], "between": ["plane", "plane"], "convex": true },
+        { "ref": "c20", "kind": "corner", "distance": 1.43, "point": [42.7, 20, 10] }
+      ],
+      // the version of the model that the point and the refs belong to
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }],
-    "view": { /* camera, to restore what the user saw */ },
+    // camera, to restore what the user saw
+    "view": { "position": [90, -70, 60], "target": [20, 0, 5], "up": [0, 0, 1],
+              "projection": "perspective", "height": 80 },
     "thread": [{ "from": "agent", "text": "1 mm or 2 mm?" }]
   }]
 }
@@ -55,7 +65,8 @@ test/           unit, webview and MCP tests, fixtures
 
 - The nearest edges and corners are always included, even outside the radius.
 - One annotation can have several points (Shift+click). The user can pin a candidate to be exact.
-- `ref` values are valid only for one file version (checked by hash). Coordinates are the lasting reference.
+- `ref` values are valid only for one file version. Each pointer carries the hash of its version, because the annotations in one file can be older or newer than each other. Coordinates are the lasting reference.
+- After a reload, the place in the new version is stored next to the original pointer, as `match`. The original never changes.
 - The agent marks an annotation *done*; only the user *accepts* or *reopens* it. Replies are not pushed; the agent reads them at its next call.
 
 ## Known facts (checked in December 2026; no need to research them again)
