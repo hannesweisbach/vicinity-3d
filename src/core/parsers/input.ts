@@ -14,6 +14,8 @@ export type Parser = (input: ParserInput) => Promise<ModelDoc>;
 /** A file cannot be shown. The message is for the user: what is wrong and, if possible, what helps. */
 export class ModelError extends Error {
 	override readonly name = 'ModelError';
+	/** Files that belong to the model, as far as they are known. The error may go away when one of them changes. */
+	companions: string[] = [];
 }
 
 /** The file name without its ending, for parts that have no name of their own. */

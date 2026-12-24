@@ -13,8 +13,25 @@ const common = {
 	logLevel: 'info',
 };
 
+/**
+ * The worker thread that reads models. An ES module, because the STEP kernel needs one.
+ * Tests build it as well, see `test/worker.test.ts`.
+ *
+ * @type {esbuild.BuildOptions}
+ */
+export const workerTarget = {
+	...common,
+	entryPoints: { worker: 'src/worker/parse.ts' },
+	outdir: 'dist',
+	outExtension: { '.js': '.mjs' },
+	platform: 'node',
+	format: 'esm',
+	target: 'node20',
+};
+
 /** @type {esbuild.BuildOptions[]} */
 const targets = [
+	workerTarget,
 	{
 		...common,
 		entryPoints: { extension: 'src/extension/extension.ts' },
@@ -35,26 +52,28 @@ const targets = [
 	},
 ];
 
-await rm('dist', { recursive: true, force: true });
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	await rm('dist', { recursive: true, force: true });
 
-// The STEP kernel stays a separate, replaceable file next to its licence texts.
-const occt = fileURLToPath(new URL('../', import.meta.resolve('occt-wasm')));
-await mkdir('dist/occt', { recursive: true });
-await Promise.all(
-	[
-		'dist/occt-wasm.wasm',
-		'LICENSE-MIT',
-		'LICENSE_LGPL_21.txt',
-		'LICENSE_RAPIDJSON.txt',
-		'OCCT_LGPL_EXCEPTION.txt',
-		'SOURCE.txt',
-	].map((file) => copyFile(occt + file, `dist/occt/${file.replace('dist/', '')}`)),
-);
+	// The STEP kernel stays a separate, replaceable file next to its licence texts.
+	const occt = fileURLToPath(new URL('../', import.meta.resolve('occt-wasm')));
+	await mkdir('dist/occt', { recursive: true });
+	await Promise.all(
+		[
+			'dist/occt-wasm.wasm',
+			'LICENSE-MIT',
+			'LICENSE_LGPL_21.txt',
+			'LICENSE_RAPIDJSON.txt',
+			'OCCT_LGPL_EXCEPTION.txt',
+			'SOURCE.txt',
+		].map((file) => copyFile(occt + file, `dist/occt/${file.replace('dist/', '')}`)),
+	);
 
-if (watch) {
-	for (const target of targets) {
-		await (await esbuild.context(target)).watch();
+	if (watch) {
+		for (const target of targets) {
+			await (await esbuild.context(target)).watch();
+		}
+	} else {
+		await Promise.all(targets.map((target) => esbuild.build(target)));
 	}
-} else {
-	await Promise.all(targets.map((target) => esbuild.build(target)));
 }
