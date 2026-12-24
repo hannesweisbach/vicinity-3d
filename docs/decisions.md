@@ -16,3 +16,6 @@ what, why, and which packages it affects.
   downgrade, so it stays until `vsce` updates.
 - **Session rule 1 also looks at branches and pull requests.** Status on `main`
   alone does not show work that is not merged yet.
+- **Pull requests are merged without squashing.** The user wants refactoring and
+  feature work visible as separate commits, and usually as separate pull requests.
+  The rules are in `CLAUDE.md`.
