@@ -18,8 +18,9 @@ and coding agents. Built in work packages, one per agent session.
 2. Read this file, `docs/architecture.md`, the package file and the files it
    lists under *Read first*. Do not explore the whole repository.
 3. `npm run check` must pass before you start. If it fails, repair that first.
-4. Work on branch `wp-NN-name`, one package per session. Commit after each
-   working step.
+4. **Never push to `main`.** Every change goes through a feature branch and a pull
+   request, also small fixes and documentation. Packages use the branch
+   `wp-NN-name`, one package per session. Commit after each working step.
 5. Finish only when the acceptance check passes. Set `Status: done`, fill in
    *Handoff notes* (what differs from the plan, what later packages must know),
    push and open a pull request. The user reviews and merges; never merge it
