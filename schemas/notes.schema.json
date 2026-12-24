@@ -1,0 +1,617 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Vicinity 3D notes",
+	"description": "Annotations for the model file with the same name.",
+	"type": "object",
+	"required": [
+		"schema",
+		"about",
+		"model",
+		"annotations"
+	],
+	"properties": {
+		"schema": {
+			"const": "vicinity-3d/notes@1"
+		},
+		"about": {
+			"description": "Explains the file to an agent that reads it directly.",
+			"type": "string"
+		},
+		"model": {
+			"type": "object",
+			"required": [
+				"file",
+				"units",
+				"up"
+			],
+			"properties": {
+				"file": {
+					"description": "Name of the model file in the same folder.",
+					"type": "string",
+					"minLength": 1
+				},
+				"units": {
+					"description": "Unit of all coordinates and lengths.",
+					"enum": [
+						"um",
+						"mm",
+						"cm",
+						"dm",
+						"m",
+						"km",
+						"mil",
+						"in",
+						"ft",
+						"yd",
+						"mi",
+						"unknown"
+					]
+				},
+				"up": {
+					"description": "Axis that points up.",
+					"enum": [
+						"+Y",
+						"+Z"
+					]
+				}
+			}
+		},
+		"source": {
+			"description": "Edit this file, not the model.",
+			"type": "object",
+			"required": [
+				"file"
+			],
+			"properties": {
+				"file": {
+					"description": "The file that the model is exported from, relative to this file.",
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		},
+		"annotations": {
+			"type": "array",
+			"items": {
+				"$ref": "#/definitions/annotation"
+			}
+		}
+	},
+	"definitions": {
+		"vector": {
+			"type": "array",
+			"items": {
+				"type": "number"
+			},
+			"minItems": 3,
+			"maxItems": 3
+		},
+		"surface": {
+			"enum": [
+				"plane",
+				"cylinder",
+				"cone",
+				"sphere",
+				"torus",
+				"bspline",
+				"bezier",
+				"revolution",
+				"extrusion",
+				"offset",
+				"other"
+			]
+		},
+		"curve": {
+			"enum": [
+				"line",
+				"circle",
+				"ellipse",
+				"hyperbola",
+				"parabola",
+				"bspline",
+				"bezier",
+				"offset",
+				"polyline",
+				"other"
+			]
+		},
+		"annotation": {
+			"type": "object",
+			"required": [
+				"id",
+				"status",
+				"instruction",
+				"pointers",
+				"thread"
+			],
+			"properties": {
+				"id": {
+					"description": "Unique in this file and never used again.",
+					"type": "string",
+					"minLength": 1
+				},
+				"status": {
+					"description": "An agent sets `done`. Only the user sets `accepted`, or `open` again.",
+					"enum": [
+						"open",
+						"done",
+						"accepted"
+					]
+				},
+				"instruction": {
+					"description": "What to do at this place.",
+					"type": "string"
+				},
+				"pointers": {
+					"description": "Where the user clicked.",
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "#/definitions/pointer"
+					}
+				},
+				"view": {
+					"description": "What the user saw.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/camera"
+						}
+					]
+				},
+				"thread": {
+					"description": "Questions and answers, oldest first.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/reply"
+					}
+				},
+				"created": {
+					"description": "Date and time, ISO 8601.",
+					"type": "string"
+				}
+			}
+		},
+		"reply": {
+			"type": "object",
+			"required": [
+				"from",
+				"text"
+			],
+			"properties": {
+				"from": {
+					"enum": [
+						"user",
+						"agent"
+					]
+				},
+				"text": {
+					"type": "string"
+				},
+				"time": {
+					"description": "Date and time, ISO 8601.",
+					"type": "string"
+				}
+			}
+		},
+		"pointer": {
+			"type": "object",
+			"required": [
+				"point",
+				"radius",
+				"where",
+				"candidates",
+				"sha256"
+			],
+			"properties": {
+				"point": {
+					"description": "In world coordinates, in the unit of the model.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"normal": {
+					"description": "Outward direction of the surface at the point.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"candidates": {
+					"description": "What is near the point, nearest first.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/candidate"
+					}
+				},
+				"sha256": {
+					"description": "The version of the model that the point and all `ref` values belong to: hash of the model file, followed by its companion files, if it has any.",
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$"
+				},
+				"radius": {
+					"description": "How exact the click is. The user means something in this vicinity, not necessarily the item under the point.",
+					"type": "number",
+					"minimum": 0
+				},
+				"where": {
+					"description": "Position within the bounding box in words.",
+					"type": "string"
+				},
+				"match": {
+					"$ref": "#/definitions/match"
+				}
+			}
+		},
+		"match": {
+			"description": "The same place in a later version of the model.",
+			"type": "object",
+			"required": [
+				"state",
+				"sha256"
+			],
+			"properties": {
+				"state": {
+					"enum": [
+						"anchored",
+						"moved",
+						"lost"
+					]
+				},
+				"point": {
+					"description": "In world coordinates, in the unit of the model.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"normal": {
+					"description": "Outward direction of the surface at the point.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"candidates": {
+					"description": "What is near the point, nearest first.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/candidate"
+					}
+				},
+				"sha256": {
+					"description": "The version of the model that the point and all `ref` values belong to: hash of the model file, followed by its companion files, if it has any.",
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$"
+				}
+			},
+			"if": {
+				"properties": {
+					"state": {
+						"enum": [
+							"anchored",
+							"moved"
+						]
+					}
+				}
+			},
+			"then": {
+				"required": [
+					"point",
+					"candidates"
+				]
+			}
+		},
+		"candidate": {
+			"oneOf": [
+				{
+					"$ref": "#/definitions/face"
+				},
+				{
+					"$ref": "#/definitions/edge"
+				},
+				{
+					"$ref": "#/definitions/corner"
+				}
+			]
+		},
+		"face": {
+			"type": "object",
+			"required": [
+				"ref",
+				"kind",
+				"distance",
+				"surface",
+				"area",
+				"center"
+			],
+			"properties": {
+				"ref": {
+					"description": "Short name of the item. Only valid for the version of the model given in `sha256`.",
+					"type": "string",
+					"minLength": 1
+				},
+				"kind": {
+					"const": "face"
+				},
+				"distance": {
+					"description": "From the point to the nearest place on the item.",
+					"type": "number",
+					"minimum": 0
+				},
+				"part": {
+					"description": "Name of the part, if the model has more than one.",
+					"type": "string"
+				},
+				"pinned": {
+					"description": "The user chose exactly this one.",
+					"const": true
+				},
+				"inferred": {
+					"description": "Recognised in a mesh and not read from the file.",
+					"const": true
+				},
+				"error": {
+					"description": "Largest deviation of a recognised item from the mesh.",
+					"type": "number",
+					"minimum": 0
+				},
+				"surface": {
+					"$ref": "#/definitions/surface"
+				},
+				"area": {
+					"description": "Area of the face.",
+					"type": "number",
+					"minimum": 0
+				},
+				"center": {
+					"description": "Centre of the area. For a round hole, the middle of its axis.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"normal": {
+					"description": "Direction of a flat face, out of the material.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"axis": {
+					"description": "Axis of a cylinder, cone or torus.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"radius": {
+					"description": "Of a cylinder or sphere; the larger one of a torus; at `center` for a cone.",
+					"type": "number",
+					"minimum": 0
+				},
+				"minorRadius": {
+					"description": "The smaller radius of a torus.",
+					"type": "number",
+					"minimum": 0
+				},
+				"semiAngle": {
+					"description": "Between the axis and the surface of a cone, in degrees.",
+					"type": "number"
+				},
+				"convex": {
+					"description": "True for a pin, false for a hole.",
+					"type": "boolean"
+				}
+			}
+		},
+		"edge": {
+			"type": "object",
+			"required": [
+				"ref",
+				"kind",
+				"distance",
+				"curve",
+				"length",
+				"midpoint",
+				"between"
+			],
+			"properties": {
+				"ref": {
+					"description": "Short name of the item. Only valid for the version of the model given in `sha256`.",
+					"type": "string",
+					"minLength": 1
+				},
+				"kind": {
+					"const": "edge"
+				},
+				"distance": {
+					"description": "From the point to the nearest place on the item.",
+					"type": "number",
+					"minimum": 0
+				},
+				"part": {
+					"description": "Name of the part, if the model has more than one.",
+					"type": "string"
+				},
+				"pinned": {
+					"description": "The user chose exactly this one.",
+					"const": true
+				},
+				"inferred": {
+					"description": "Recognised in a mesh and not read from the file.",
+					"const": true
+				},
+				"error": {
+					"description": "Largest deviation of a recognised item from the mesh.",
+					"type": "number",
+					"minimum": 0
+				},
+				"curve": {
+					"$ref": "#/definitions/curve"
+				},
+				"length": {
+					"description": "Length of the edge.",
+					"type": "number",
+					"minimum": 0
+				},
+				"midpoint": {
+					"description": "The point on the edge at half its length.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"direction": {
+					"description": "Direction of a straight edge.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"center": {
+					"description": "Centre of a circle or ellipse.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"axis": {
+					"description": "Axis of a circle or ellipse.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"radius": {
+					"description": "Of a circle; the larger one of an ellipse.",
+					"type": "number",
+					"minimum": 0
+				},
+				"minorRadius": {
+					"description": "The smaller radius of an ellipse.",
+					"type": "number",
+					"minimum": 0
+				},
+				"between": {
+					"description": "Types of the adjoining faces.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/surface"
+					}
+				},
+				"convex": {
+					"description": "True for an outside edge, false for an inside edge.",
+					"type": "boolean"
+				}
+			}
+		},
+		"corner": {
+			"type": "object",
+			"required": [
+				"ref",
+				"kind",
+				"distance",
+				"point"
+			],
+			"properties": {
+				"ref": {
+					"description": "Short name of the item. Only valid for the version of the model given in `sha256`.",
+					"type": "string",
+					"minLength": 1
+				},
+				"kind": {
+					"const": "corner"
+				},
+				"distance": {
+					"description": "From the point to the nearest place on the item.",
+					"type": "number",
+					"minimum": 0
+				},
+				"part": {
+					"description": "Name of the part, if the model has more than one.",
+					"type": "string"
+				},
+				"pinned": {
+					"description": "The user chose exactly this one.",
+					"const": true
+				},
+				"inferred": {
+					"description": "Recognised in a mesh and not read from the file.",
+					"const": true
+				},
+				"error": {
+					"description": "Largest deviation of a recognised item from the mesh.",
+					"type": "number",
+					"minimum": 0
+				},
+				"point": {
+					"description": "Position of the corner.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				}
+			}
+		},
+		"camera": {
+			"type": "object",
+			"required": [
+				"position",
+				"target",
+				"up",
+				"projection",
+				"height"
+			],
+			"properties": {
+				"position": {
+					"description": "Position of the eye.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"target": {
+					"description": "The point in the middle of the view.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"up": {
+					"description": "Direction that points up in the view.",
+					"allOf": [
+						{
+							"$ref": "#/definitions/vector"
+						}
+					]
+				},
+				"projection": {
+					"enum": [
+						"perspective",
+						"orthographic"
+					]
+				},
+				"height": {
+					"description": "Visible height at the target, in the unit of the model.",
+					"type": "number",
+					"exclusiveMinimum": 0
+				}
+			}
+		}
+	}
+}
