@@ -2,9 +2,11 @@ import type { ModelFormat } from '../../shared/formats.ts';
 import type { ModelDoc } from '../model.ts';
 import type { Parser, ParserInput } from './input.ts';
 import { ModelError } from './input.ts';
+import { parseObj } from './obj.ts';
 import { parseStl } from './stl.ts';
 
 const PARSERS: Partial<Record<ModelFormat, Parser>> = {
+	obj: parseObj,
 	stl: parseStl,
 };
 

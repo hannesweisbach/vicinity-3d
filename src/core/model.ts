@@ -36,7 +36,10 @@ export interface ModelDoc {
 	tree: PartNode[];
 	/** Layers of a drawing. Empty for all other models. */
 	layers: Layer[];
-	/** Other files that were read as well (`.mtl`, `.bin`), relative to the model. A change in them changes the model. */
+	/**
+	 * Other files that belong to the model (`.mtl`, `.bin`), as named in it. A change in them
+	 * changes the model. A file that is missing is listed too, because it may appear later.
+	 */
 	companions: string[];
 	/** What was left out or guessed, in words for the user. */
 	warnings: string[];

@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { srgbToHex } from '../src/core/color.ts';
+import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+
+const SQUARE = 'v 0 0 0\nv 2 0 0\nv 2 3 0\nv 0 3 0\n';
+
+test('reads the box with its colour and its known size', async () => {
+	const { units, triangles, color, boundingBox } = (await fixtureJson('others.json'))['box.obj'];
+	const model = await parse({ 'box.obj': await fixture('box.obj'), 'box.mtl': await fixture('box.mtl') });
+	assert.equal(model.units, units);
+	assert.equal(trianglesOf(model), triangles);
+	assertBounds(model, boundingBox);
+	assert.equal(volumeOf(model), 40 * 20 * 10);
+	assert.deepEqual(model.companions, ['box.mtl']);
+	assert.deepEqual(model.warnings, []);
+	// The two groups are regions of one object, so the box stays in one piece.
+	assert.deepEqual(model.bodies.map((body) => [body.name, body.color]), [['Box', srgbToHex(color)]]);
+	assert.equal(srgbToHex(color), '#ff8000');
+});
+
+test('objects are parts, and each material is a body', async () => {
+	const model = await parse({
+		'a.obj': `mtllib my colours.mtl\n${SQUARE}o Plate\nusemtl red\nf 1 2 3\nusemtl glass\nf 1 3 4\no Lid\nusemtl red\nf 1 2 3 4\no Plate\nf 1 2 4\n`,
+		'my colours.mtl': 'newmtl red\nKd 1 0 0\nnewmtl glass\nKd 0.5\nd 0.25\n',
+	});
+	assert.deepEqual(model.bodies.map(({ name, color, opacity }) => [name, color, opacity]), [
+		['Plate (red)', '#ff0000', undefined],
+		['Plate (glass)', '#808080', 0.25],
+		['Lid', '#ff0000', undefined],
+	]);
+	assert.deepEqual(model.tree, [
+		{ name: 'Plate', children: [], bodies: [0, 1] },
+		{ name: 'Lid', children: [], bodies: [2] },
+	]);
+	assert.deepEqual(model.companions, ['my colours.mtl']);
+});
+
+test('groups are parts in files without objects', async () => {
+	const model = await parse({ 'a.obj': `${SQUARE}f 1 2 3\ng left arm\nf 1 3 4\n` });
+	assert.deepEqual(model.tree.map((node) => node.name), ['a', 'left arm']);
+});
+
+test('faces that are not convex are filled correctly', async () => {
+	// An L of area 5, once in each main plane and once seen from the back.
+	const outline = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3]];
+	const placed: [string, (u: number, v: number) => number[]][] = [
+		['1 2 3 4 5 6', (u, v) => [u, v, 7]],
+		['1 2 3 4 5 6', (u, v) => [7, u, v]],
+		['1 2 3 4 5 6', (u, v) => [v, 7, u]],
+		['6 5 4 3 2 1', (u, v) => [u, v, 7]],
+	];
+	for (const [face, place] of placed) {
+		const model = await parse({ 'a.obj': `${outline.map(([u = 0, v = 0]) => `v ${place(u, v).join(' ')}`).join('\n')}\nf ${face}\n` });
+		assert.equal(trianglesOf(model), 4);
+		// The volume of the cone from zero to the face: area × distance / 3, negative from behind.
+		assert.ok(Math.abs(volumeOf(model) - (face.startsWith('6') ? -1 : 1) * (5 * 7) / 3) < 1e-5);
+	}
+});
+
+test('normals are used if every corner has a sensible one', async () => {
+	const normals = 'vn 0 0 5\nvn 0 0 -1\nvn 0 0 0\n';
+	const smooth = await parse({ 'a.obj': `${SQUARE}${normals}f 1//1 2//1 3//1 4//1\n` });
+	assert.deepEqual([...(smooth.shapes[0]?.normals ?? [])], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+	for (const [face, warnings] of [['1//1 2//1 3', 0], ['1//2 2//2 3//2', 1], ['1//3 2//3 3//3', 1]] as const) {
+		const flat = await parse({ 'a.obj': `${SQUARE}${normals}f ${face}\n` });
+		assert.equal(flat.shapes[0]?.normals, undefined);
+		assert.equal(flat.warnings.length, warnings);
+	}
+});
+
+test('large coordinates keep the digits that 32 bits would lose', async () => {
+	const model = await parse({ 'a.obj': 'v 4500000.01 5600000 0\nv 4500000.03 5600000 0\nv 4500000.01 5600000.04 0\nf 1 2 3\n' });
+	assertBounds(model, { min: [4500000.01, 5600000, 0], max: [4500000.03, 5600000.04, 0] }, 1e-8);
+});
+
+test('long lines may be continued, and what is left out is reported', async () => {
+	const model = await parse({ 'a.obj': `mtllib gone.mtl\n${SQUARE}f 1 2 \\\n3 4\nl 1 2\nl 2 3\np 1\n` });
+	assert.equal(trianglesOf(model), 2);
+	assert.deepEqual(model.companions, ['gone.mtl']);
+	assert.deepEqual(model.warnings, ['The file gone.mtl with the colours cannot be read.', 'Not shown: 2 lines.', 'Not shown: 1 points.']);
+	const textured = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl wood\nf 1 2 3\n`, 'a.mtl': 'newmtl wood\nmap_Kd wood.png\n' });
+	assert.deepEqual(textured.warnings, ['Textures are not shown.']);
+	const damaged = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}f 1 2 3\n`, 'a.mtl': 'newmtl red\nKd red\n' });
+	assert.match(damaged.warnings.join(), /colours in a.mtl .* Line 2: “red” is not a number/);
+});
+
+test('broken files name the problem', async () => {
+	await assertFails({ 'a.obj': '' }, /empty/);
+	await assertFails({ 'a.obj': new Uint8Array([0x64, 0x86, 3, 0, 0, 0]) }, /compiled object file/);
+	await assertFails({ 'a.obj': 'Dear reader,\nthis is not a model.\n' }, /no triangles/);
+	await assertFails({ 'a.obj': SQUARE }, /no triangles/);
+	await assertFails({ 'a.obj': `${SQUARE}f 1 2` }, /Line 5: a face needs at least three corners/);
+	await assertFails({ 'a.obj': `${SQUARE}f 1 2 5` }, /Line 5: this face uses element 5, but the file has only 4/);
+	await assertFails({ 'a.obj': `${SQUARE}f 1 2 -5` }, /element -5/);
+	await assertFails({ 'a.obj': 'v 0 0' }, /Line 1: a number is missing/);
+	await assertFails({ 'a.obj': 'v 0 0 nan' }, /Line 1: “nan” is not a number/);
+	await assertFails({ 'a.obj': `${SQUARE}f 1 2 \\\n3 \\\n9` }, /Line 7: this face uses element 9/);
+});
