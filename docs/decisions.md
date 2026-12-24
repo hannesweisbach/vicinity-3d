@@ -65,3 +65,25 @@ what, why, and which packages it affects.
   newer one. It uses draft 7, which VS Code supports completely.
 - **`ajv` is a development dependency** and checks the schema in tests. Package 11
   decides how the extension checks files at run time.
+
+## 2026-12-24: STL, OBJ and glTF parsers (package 04)
+
+- **OBJ parts come from objects (`o`),** and from groups (`g`) only if a file has no
+  objects. Groups inside an object are often regions of one solid. Split into bodies,
+  the edges between them could not be found in package 10.
+- **STL and OBJ are shown with Z up.** Neither format says which axis is up. Z is usual
+  in CAD; OBJ files from animation programs will lie on their back.
+- **Text files with a wrong number fail, wrong colours do not.** Half of a coordinate
+  gives a wrong model, but a damaged `.mtl` file is no reason to hide the geometry.
+- **Normals that contradict their triangles are ignored** with a warning, and the part is
+  shaded flat. The order of the corners decides what is outside.
+- **`@gltf-transform/core` gets only the geometry,** after our own checks. Without an
+  error, it cuts missing data short, drops connections between nodes that do not form a
+  tree, and ignores the slant in a matrix.
+- **Draco and meshopt compression are not supported.** The message says so and asks for an
+  export without compression. It would need extra decoders; add them if users ask.
+- **`earcut` is a new library,** for OBJ faces that are not convex.
+- **A model may only name other files by relative paths.** An absolute path to a server
+  would make Windows send the user's login there.
+- **`companions` also lists missing files** (a change to `model.ts`), because an exporter
+  may write them after the model.
