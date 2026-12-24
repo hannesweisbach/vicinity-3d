@@ -1,16 +1,11 @@
-interface FileMessage {
-	type: 'file';
-	name: string;
-	format: string | undefined;
-	size: number;
-}
+import type { HostToWebview, WebviewToHost } from '../src/shared/messages.ts';
 
-declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
+declare function acquireVsCodeApi(): { postMessage(message: WebviewToHost): void };
 
 const host = acquireVsCodeApi();
 const status = document.querySelector<HTMLElement>('#status');
 
-window.addEventListener('message', (event: MessageEvent<FileMessage>) => {
+window.addEventListener('message', (event: MessageEvent<HostToWebview>) => {
 	const message = event.data;
 	if (message.type === 'file' && status) {
 		const format = message.format?.toUpperCase() ?? 'unknown format';
