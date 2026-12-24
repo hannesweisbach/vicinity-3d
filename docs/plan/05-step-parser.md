@@ -11,7 +11,7 @@ Read STEP files with exact surfaces, edges, part names and colours.
 ## Read first
 
 - `src/core/model.ts`
-- Worker test and handoff notes of package 02
+- `src/core/occt.ts`, `test/helpers/step-probe.ts` and the handoff notes of package 02
 - `docs/architecture.md`, *Known facts*
 
 ## Deliverables
@@ -30,8 +30,13 @@ Read STEP files with exact surfaces, edges, part names and colours.
 
 - Use the *indexed* groups of `occt-wasm`; hashes can collide.
 - Release every shape, also when an error occurs.
-- STEP files carry their own unit. Check what the kernel does with a file in inches and record it.
-- If package 02 chose the fallback, faces come from `brep_faces`; edges and surfaces come from package 10.
+- The kernel converts every file to mm. Report `mm`.
+- Face groups of `meshShape` count triangle indices, not triangles.
+- The normal of `surfaceData` can point into the solid. Take the outward direction from `surfaceNormal`. The same applies to the question whether a cylinder is a hole or a pin.
+- Read each file once: `importXCAFFromSTEP` gives the shapes as well (`shapeHandle` of a label). A separate `importStep` doubles the time.
+- Parts that are used several times share one shape. Mesh it once.
+- A full cylinder has a seam edge with only one face. It is not a real edge of the model; leave it out of the `ModelDoc`.
+- Large files take long. Report progress between steps.
 
 ## Handoff notes
 

@@ -1,6 +1,6 @@
 # 02: STEP kernel test and fixtures
 
-Status: todo
+Status: done
 Needs: 01
 Size: M
 
@@ -28,8 +28,8 @@ Find out whether `occt-wasm` is good enough before anything depends on it, and c
 
 ## Acceptance check
 
-- [ ] The worker test passes under VS Code's runtime.
-- [ ] `docs/decisions.md` states the choice: `occt-wasm`, or the fallback `occt-import-js` (faces only, no surface or edge data).
+- [x] The worker test passes under VS Code's runtime.
+- [x] `docs/decisions.md` states the choice: `occt-wasm`, or the fallback `occt-import-js` (faces only, no surface or edge data).
 
 ## Watch out
 
@@ -40,4 +40,10 @@ Find out whether `occt-wasm` is good enough before anything depends on it, and c
 
 ## Handoff notes
 
-_None yet._
+The kernel is `occt-wasm`; reasons and measurements are in `docs/decisions.md`.
+
+- **Fixtures:** `bracket.json` holds the true dimensions of the three brackets, `others.json` those of all other files. Both are written by `scripts/make-fixtures.mjs`, which also checks the volumes against a calculation by hand. Running it again gives identical files.
+- **More fixtures than planned:** `map-coordinates.dxf` for package 09 (coordinates in the millions), `box.obj` with four-sided faces and corners counted from the end.
+- `src/core/occt.ts` is the only place that loads the kernel. `dist/occt/` contains the wasm file with its licences.
+- `test/helpers/step-probe.ts` shows every kernel call that package 05 needs. It adds up only the offsets of parts, not their rotation.
+- `node scripts/kernel-check.mjs --runtime <VS Code binary> <files>` repeats the check in VS Code's own runtime. CI covers Node only.
