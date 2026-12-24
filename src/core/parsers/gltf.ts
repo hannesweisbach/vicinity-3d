@@ -1,0 +1,344 @@
+import type { Accessor, GLTF, Node as GltfNode, Primitive } from '@gltf-transform/core';
+import { BufferUtils, GLB_BUFFER, WebIO } from '@gltf-transform/core';
+import { linearToHex } from '../color.ts';
+import type { ModelDoc, PartNode, Placement } from '../model.ts';
+import type { ParserInput } from './input.ts';
+import { ModelError, baseName, decodeText } from './input.ts';
+import type { RawMesh } from './modelBuilder.ts';
+import { ModelBuilder } from './modelBuilder.ts';
+
+/** Extensions that a file may require although they are not supported here: they only change the look. */
+const HARMLESS_EXTENSIONS = /^(KHR_materials_|KHR_texture_|EXT_texture_|MSFT_texture_|KHR_lights_|KHR_mesh_quantization$|KHR_animation_)/;
+
+/** By definition, glTF is in metres with Y up. */
+export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
+	const { json, binary } = readContainer(input.bytes);
+	const model = new ModelBuilder();
+	checkSupport(json, model);
+	checkNodes(json);
+	const resources = await readBuffers(json, binary, input, model);
+	const root = (await new WebIO().readJSON({ json: geometryOnly(json), resources })).getRoot();
+
+	const colors = (json.materials ?? []).map(colorOf);
+	const materials = new Map(root.listMaterials().map((material, i) => [material, { name: material.getName(), ...colors[i] }]));
+	const shapes = new Map<Primitive, Map<string, number | undefined>>();
+	let count = 0;
+
+	const visit = (node: GltfNode): PartNode[] => {
+		const mesh = node.getMesh();
+		const name = node.getName() || mesh?.getName() || '';
+		const bodies: number[] = [];
+		const position = mesh && splitMatrix(node.getWorldMatrix());
+		if (mesh && !position) {
+			model.warn('Parts that are scaled to nothing are not shown.');
+		}
+		if (mesh && position) {
+			const title = name || `${baseName(input.name)} ${++count}`;
+			for (const primitive of mesh.listPrimitives()) {
+				// Parts with the same scaling share one shape.
+				const known = shapes.get(primitive) ?? new Map<string, number | undefined>();
+				shapes.set(primitive, known);
+				const key = position.scaling?.map((value) => value.toPrecision(6)).join() ?? '';
+				if (!known.has(key)) {
+					const raw = meshOf(primitive, model);
+					known.set(key, raw && model.addMesh(position.scaling ? scaled(raw, position.scaling) : raw));
+				}
+				const shape = known.get(key);
+				if (shape === undefined) {
+					continue;
+				}
+				const { name: material = '', color, opacity } = materials.get(primitive.getMaterial() as never) ?? {};
+				const bodyName = mesh.listPrimitives().length > 1 && material ? `${title} (${material})` : title;
+				bodies.push(model.addBody({ name: bodyName, shape, placement: position.placement, color, opacity }));
+			}
+		}
+		const children = node.listChildren().flatMap(visit);
+		if (bodies.length === 0 && (children.length === 0 || (children.length === 1 && !name))) {
+			return children;
+		}
+		return [{ name: name || `${baseName(input.name)} ${count}`, children, bodies }];
+	};
+
+	const scene = root.getDefaultScene() ?? root.listScenes()[0];
+	const tree = (scene?.listChildren() ?? root.listNodes().filter((node) => !node.getParentNode())).flatMap(visit);
+	return model.build({ format: 'gltf', units: 'm', up: '+Y', tree });
+}
+
+function readContainer(bytes: Uint8Array): { json: GLTF.IGLTF; binary?: Uint8Array } {
+	const magic = 'glTF';
+	if (decodeText(bytes.subarray(0, 4)) !== magic) {
+		return { json: readJson(bytes) };
+	}
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const size = bytes.length < 12 ? 12 : view.getUint32(8, true);
+	if (bytes.length < size) {
+		throw new ModelError(`The file is cut off: it has ${bytes.length} of ${size} bytes.`);
+	}
+	const version = view.getUint32(4, true);
+	if (version !== 2) {
+		throw new ModelError(`This is glTF ${version}. Only glTF 2 can be shown.`);
+	}
+	const chunks: { type: number; data: Uint8Array }[] = [];
+	for (let start = 12; start + 8 <= size; ) {
+		const end = start + 8 + view.getUint32(start, true);
+		if (end > size) {
+			throw new ModelError('The file is damaged: one of its sections is longer than the file.');
+		}
+		chunks.push({ type: view.getUint32(start + 4, true), data: bytes.subarray(start + 8, end) });
+		start = end;
+	}
+	const [jsonType, binaryType] = [0x4e4f534a, 0x004e4942];
+	const [first] = chunks;
+	if (first?.type !== jsonType) {
+		throw new ModelError('The file is damaged: its description of the model is missing.');
+	}
+	const binary = chunks.find(({ type }) => type === binaryType)?.data;
+	return { json: readJson(first.data), ...(binary && { binary }) };
+}
+
+function readJson(bytes: Uint8Array): GLTF.IGLTF {
+	let json: GLTF.IGLTF | null;
+	try {
+		json = JSON.parse(decodeText(bytes));
+	} catch (error) {
+		throw new ModelError(`This is not a glTF file, or it is cut off (${error instanceof Error ? error.message : error}).`);
+	}
+	const version = json?.asset?.version;
+	if (!json || typeof version !== 'string') {
+		throw new ModelError('This is not a glTF file: it does not state its version.');
+	}
+	if (!version.startsWith('2.')) {
+		throw new ModelError(`This is glTF ${version}. Only glTF 2 can be shown.`);
+	}
+	return json;
+}
+
+/** Stops at what cannot be shown at all, and warns about what is left out. */
+function checkSupport(json: GLTF.IGLTF, model: ModelBuilder): void {
+	const missing = (json.extensionsRequired ?? []).filter((name) => !HARMLESS_EXTENSIONS.test(name));
+	if (missing.length > 0) {
+		throw new ModelError(`The file needs ${missing.join(', ')}, which is not supported. Export it without compression and extensions.`);
+	}
+	const primitives = (json.meshes ?? []).flatMap((mesh) => mesh.primitives);
+	const warnings: [boolean, string][] = [
+		[(json.materials ?? []).some((material) => material.pbrMetallicRoughness?.baseColorTexture), 'Textures are not shown.'],
+		[primitives.some((primitive) => 'COLOR_0' in primitive.attributes), 'Colours of single vertices are not shown.'],
+		[(json.skins ?? []).length > 0 || primitives.some((primitive) => primitive.targets), 'The model can change its shape. It is shown in its basic shape.'],
+		[(json.animations ?? []).length > 0, 'Animations are not played.'],
+		[(json.extensionsUsed ?? []).includes('EXT_mesh_gpu_instancing'), 'Copies made with EXT_mesh_gpu_instancing are not shown.'],
+		[(json.nodes ?? []).some(({ matrix }) => matrix && isSheared(matrix)), 'A part is slanted in a way that glTF does not allow. It is shown without the slant.'],
+		[(json.scenes ?? []).length > 1, `The file has ${json.scenes?.length} scenes. Only one of them is shown.`],
+	];
+	warnings.forEach(([applies, text]) => applies && model.warn(text));
+}
+
+/** The nodes must form trees. The library drops connections that do not fit without an error, and parts would be missing. */
+function checkNodes({ nodes = [], scenes = [] }: GLTF.IGLTF): void {
+	const parents = new Uint32Array(nodes.length);
+	const children = nodes.flatMap((node) => node.children ?? []);
+	const roots = scenes.flatMap((scene) => scene.nodes ?? []);
+	const exists = (index: number) => Number.isInteger(index) && index in nodes;
+	if (![...children, ...roots].every(exists)) {
+		throw new ModelError('The file is damaged: it uses a node that does not exist.');
+	}
+	children.forEach((child) => parents[child]!++);
+	if (parents.some((parentCount) => parentCount > 1) || roots.some((node) => parents[node] !== 0)) {
+		throw new ModelError('The file is damaged: a node belongs to several others.');
+	}
+}
+
+async function readBuffers(json: GLTF.IGLTF, binary: Uint8Array | undefined, { readCompanion }: ParserInput, model: ModelBuilder): Promise<Record<string, Uint8Array<ArrayBuffer>>> {
+	const resources: Record<string, Uint8Array> = {};
+	const buffers = json.buffers ?? [];
+	for (const { uri, byteLength } of buffers) {
+		let data = binary;
+		let name = 'The file';
+		if (uri?.startsWith('data:')) {
+			data = BufferUtils.createBufferFromDataURI(uri);
+		} else if (uri !== undefined) {
+			const path = decodePath(uri);
+			name = `The file ${path}`;
+			data = await readCompanion(path);
+			model.companions.add(path);
+			if (!data) {
+				throw new ModelError(`${name}, which contains the geometry, cannot be read. It must be next to the model.`);
+			}
+		}
+		if (!data || data.length < byteLength) {
+			throw new ModelError(`${name} is cut off: it has ${data?.length ?? 0} of ${byteLength} bytes of geometry.`);
+		}
+		resources[uri ?? GLB_BUFFER] = data;
+	}
+	checkRanges(json);
+	return resources as Record<string, Uint8Array<ArrayBuffer>>;
+}
+
+const COMPONENT_BYTES = new Map([[5120, 1], [5121, 1], [5122, 2], [5123, 2], [5125, 4], [5126, 4]]);
+const COMPONENTS = new Map([['SCALAR', 1], ['VEC2', 2], ['VEC3', 3], ['VEC4', 4], ['MAT2', 4], ['MAT3', 9], ['MAT4', 16]]);
+
+/** The library does not notice when a file promises more data than it has. It would show a part of the model only. */
+function checkRanges({ buffers = [], bufferViews = [], accessors = [] }: GLTF.IGLTF): void {
+	const fits = (offset: number, length: number, available = 0) => offset >= 0 && length >= 0 && offset + length <= available;
+	const areViewsComplete = bufferViews.every((view) => fits(view.byteOffset ?? 0, view.byteLength, buffers[view.buffer]?.byteLength));
+	const areAccessorsComplete = accessors.every(({ bufferView, byteOffset = 0, componentType, type, count }) => {
+		if (bufferView === undefined) {
+			return true;
+		}
+		const view = bufferViews[bufferView];
+		const elementBytes = (COMPONENT_BYTES.get(componentType) ?? NaN) * (COMPONENTS.get(type) ?? NaN);
+		return fits(byteOffset, (count - 1) * (view?.byteStride ?? elementBytes) + elementBytes, view?.byteLength);
+	});
+	if (!areViewsComplete || !areAccessorsComplete) {
+		throw new ModelError('The file is damaged: a part of the geometry lies outside of its data.');
+	}
+}
+
+function decodePath(uri: string): string {
+	try {
+		return decodeURIComponent(uri);
+	} catch {
+		return uri;
+	}
+}
+
+/** Leaves out everything that is not needed, so that it cannot cause errors either. */
+function geometryOnly(json: GLTF.IGLTF): GLTF.IGLTF {
+	const { asset, scene, scenes, buffers, bufferViews, accessors, meshes, materials, nodes } = json;
+	return {
+		asset,
+		scene,
+		scenes,
+		buffers,
+		bufferViews,
+		accessors,
+		meshes: meshes?.map(({ name, primitives }) => ({
+			name,
+			primitives: primitives.map(({ attributes: { POSITION, NORMAL }, indices, material, mode }) => ({
+				attributes: { ...(POSITION !== undefined && { POSITION }), ...(NORMAL !== undefined && { NORMAL }) },
+				indices,
+				material,
+				mode,
+			})),
+		})),
+		materials: materials?.map(({ name }) => ({ name })),
+		nodes: nodes?.map(({ name, children, mesh, matrix, translation, rotation, scale }) => ({ name, children, mesh, matrix, translation, rotation, scale })),
+	} as GLTF.IGLTF;
+}
+
+function colorOf({ alphaMode, pbrMetallicRoughness }: GLTF.IMaterial): { color?: string; opacity?: number } {
+	const { baseColorFactor, baseColorTexture } = pbrMetallicRoughness ?? {};
+	if (!baseColorFactor && baseColorTexture) {
+		return {};
+	}
+	const [red = 1, green = 1, blue = 1, alpha = 1] = baseColorFactor ?? [];
+	return { color: linearToHex([red, green, blue]), ...(alphaMode === 'BLEND' && { opacity: alpha }) };
+}
+
+function meshOf(primitive: Primitive, model: ModelBuilder): RawMesh | undefined {
+	const [points, triangles] = [0, 4];
+	const mode = primitive.getMode();
+	if (mode < triangles) {
+		model.warn(mode === points ? 'Points are not shown.' : 'Lines are not shown.');
+		return undefined;
+	}
+	const position = primitive.getAttribute('POSITION');
+	if (!position) {
+		return undefined;
+	}
+	const normal = primitive.getAttribute('NORMAL');
+	const indices = primitive.getIndices();
+	const order = indices ? Uint32Array.from(indices.getArray() ?? []) : new Uint32Array(position.getCount()).map((_, i) => i);
+	return {
+		positions: valuesOf(position),
+		normals: normal?.getCount() === position.getCount() ? valuesOf(normal) : undefined,
+		indices: mode === triangles ? order : listOf(order, mode),
+	};
+}
+
+/** The numbers of an accessor. Compact files store them as integers that stand for fractions. */
+function valuesOf(accessor: Accessor): Float32Array {
+	const array = accessor.getArray();
+	if (array instanceof Float32Array && accessor.getElementSize() === 3) {
+		return array;
+	}
+	const values = new Float32Array(accessor.getCount() * 3);
+	const element: number[] = [];
+	for (let i = 0; i < accessor.getCount(); i++) {
+		accessor.getElement(i, element);
+		values.set(element.slice(0, 3), i * 3);
+	}
+	return values;
+}
+
+/** Turns a strip (each vertex continues the last two) or a fan (all share the first) into single triangles. */
+function listOf(order: Uint32Array, mode: number): Uint32Array {
+	const strip = 5;
+	const result = new Uint32Array(Math.max(0, order.length - 2) * 3);
+	for (let i = 0; i + 2 < order.length; i++) {
+		// In a strip, every second triangle would face the other way.
+		const corners = mode === strip ? (i % 2 === 0 ? [i, i + 1, i + 2] : [i + 1, i, i + 2]) : [0, i + 1, i + 2];
+		corners.forEach((corner, k) => (result[i * 3 + k] = order[corner] as number));
+	}
+	return result;
+}
+
+/** A single node may turn and scale. The library that reads the nodes ignores everything else. */
+function isSheared(m: readonly number[]): boolean {
+	const cosine = (a: number, b: number) => {
+		const dot = [0, 1, 2].reduce((sum, i) => sum + (m[a + i] ?? 0) * (m[b + i] ?? 0), 0);
+		const length = (start: number) => Math.hypot(m[start] ?? 0, m[start + 1] ?? 0, m[start + 2] ?? 0);
+		return Math.abs(dot) / (length(a) * length(b));
+	};
+	return cosine(0, 4) > 1e-4 || cosine(4, 8) > 1e-4 || cosine(0, 8) > 1e-4;
+}
+
+/** Rows of an upper triangular 3 × 3 matrix: [xx, xy, xz, yy, yz, zz]. */
+type Scaling = readonly [number, number, number, number, number, number];
+
+/**
+ * Splits a matrix into a placement, which only turns and moves, and the rest: scaling,
+ * mirroring and shearing. The rest is missing if there is none, and the result is
+ * undefined if the matrix squeezes everything into a line or a point.
+ */
+function splitMatrix(m: readonly number[]): { placement: Placement; scaling?: Scaling } | undefined {
+	const column = (i: number) => m.slice(i * 4, i * 4 + 3) as [number, number, number];
+	const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + value * (b[i] ?? 0), 0);
+	const [a, b, c] = [column(0), column(1), column(2)];
+	const xx = Math.hypot(...a);
+	const x = a.map((value) => value / xx);
+	const xy = dot(x, b);
+	const across = b.map((value, i) => value - xy * (x[i] ?? 0));
+	const yy = Math.hypot(...across);
+	if (!(xx > 0 && yy > xx * 1e-9)) {
+		return undefined;
+	}
+	const y = across.map((value) => value / yy);
+	const [x0 = 0, x1 = 0, x2 = 0] = x;
+	const [y0 = 0, y1 = 0, y2 = 0] = y;
+	const z = [x1 * y2 - x2 * y1, x2 * y0 - x0 * y2, x0 * y1 - x1 * y0];
+	const scaling: Scaling = [xx, xy, dot(x, c), yy, dot(y, c), dot(z, c)];
+	const placement = [...x, 0, ...y, 0, ...z, 0, ...m.slice(12, 15), 1];
+	// Rotations are often stored with seven digits only. That is not a scaling.
+	const isPlain = [1, 0, 0, 1, 0, 1].every((value, i) => Math.abs((scaling[i] ?? 0) - value) < 1e-5);
+	return isPlain ? { placement } : { placement, scaling };
+}
+
+function scaled({ positions, normals, indices }: RawMesh, [xx, xy, xz, yy, yz, zz]: Scaling): RawMesh {
+	const result = new Float64Array(positions.length);
+	for (let i = 0; i < positions.length; i += 3) {
+		const [x, y, z] = [positions[i] as number, positions[i + 1] as number, positions[i + 2] as number];
+		result[i] = xx * x + xy * y + xz * z;
+		result[i + 1] = yy * y + yz * z;
+		result[i + 2] = zz * z;
+	}
+	const isMirrored = zz < 0;
+	// Normals stay perpendicular if they are multiplied by the inverse matrix, rows and columns swapped.
+	const directions = zz === 0 ? undefined : normals && new Float32Array(normals.length);
+	for (let i = 0; directions && normals && i < normals.length; i += 3) {
+		const nx = (normals[i] as number) / xx;
+		const ny = ((normals[i + 1] as number) - xy * nx) / yy;
+		directions.set([nx, ny, ((normals[i + 2] as number) - xz * nx - yz * ny) / zz], i);
+	}
+	// A mirror image turns the triangles inside out, so their corners change places.
+	return { positions: result, normals: directions, indices: isMirrored ? indices.map((_, i) => indices[i - (i % 3) + ((3 - (i % 3)) % 3)] as number) : indices };
+}

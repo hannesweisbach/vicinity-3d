@@ -97,6 +97,7 @@
 		"package": "npm run check && node esbuild.mjs --production && vsce package --no-dependencies"
 	},
 	"devDependencies": {
+		"@gltf-transform/core": "^4.5.1",
 		"@types/node": "^22.20.8",
 		"@types/vscode": "~1.100.0",
 		"@vscode/vsce": "^4.1.1",

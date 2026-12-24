@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { ModelDoc } from '../src/core/model.ts';
+import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+
+const glb = await fixture('box.glb');
+const jsonSize = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
+const buffer = glb.slice(20 + jsonSize + 8);
+const VOLUME = 0.04 * 0.02 * 0.01;
+
+/** The box fixture as text glTF, after a change. The geometry is in `box.bin` or, if `inline`, in the file. */
+function boxWith(change: (json: any) => void, { inline = false, bin = buffer } = {}): Record<string, Uint8Array | string> {
+	const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonSize)));
+	json.buffers[0].uri = inline ? `data:application/octet-stream;base64,${Buffer.from(bin).toString('base64')}` : 'box.bin';
+	json.buffers[0].byteLength = bin.length;
+	change(json);
+	return { 'box.gltf': JSON.stringify(json), ...(!inline && { 'box.bin': bin }) };
+}
+
+function assertVolume(model: ModelDoc, expected: number): void {
+	assert.ok(Math.abs(volumeOf(model) - expected) < expected * 1e-5, `${volumeOf(model)} instead of ${expected}`);
+}
+
+test('reads the GLB box in metres with Y up', async () => {
+	const { units, up, triangles, boundingBox } = (await fixtureJson('others.json'))['box.glb'];
+	const model = await parse({ 'box.glb': glb });
+	assert.deepEqual([model.units, model.up, trianglesOf(model)], [units, up, triangles]);
+	assertBounds(model, boundingBox, 1e-8);
+	assertVolume(model, VOLUME);
+	// Colours in glTF are linear. Half of the light is 0.735 in sRGB, by the formula of the standard.
+	assert.deepEqual(model.bodies.map((body) => [body.name, body.color]), [['Box', '#ffbc00']]);
+	assert.deepEqual(model.warnings, []);
+});
+
+test('reads glTF with a separate file and with the data inside', async () => {
+	const separate = await parse(boxWith(() => {}));
+	assert.deepEqual(separate.companions, ['box.bin']);
+	const { 'box.bin': bin = '', ...file } = boxWith((json) => (json.buffers[0].uri = 'my%20box.bin'));
+	const renamed = await parse({ ...file, 'my box.bin': bin });
+	assert.deepEqual(renamed.companions, ['my box.bin']);
+	const inline = await parse(boxWith(() => {}, { inline: true }));
+	assert.deepEqual(inline.companions, []);
+	for (const model of [separate, renamed, inline]) {
+		assertVolume(model, VOLUME);
+	}
+});
+
+test('parts are placed by all nodes above them and share their shape', async () => {
+	const half = Math.SQRT1_2;
+	const model = await parse(boxWith((json) => {
+		json.nodes = [
+			{ name: 'Machine', translation: [1, 0, 0], children: [1, 2, 3] },
+			{ name: 'Left', mesh: 0 },
+			// A quarter turn around Y: X becomes -Z.
+			{ rotation: [0, half, 0, half], children: [4] },
+			{ name: 'Empty' },
+			{ name: 'Right', mesh: 0, translation: [0, 2, 0] },
+		];
+	}));
+	assert.equal(model.shapes.length, 1);
+	assert.deepEqual(model.tree, [
+		{ name: 'Machine', bodies: [], children: [{ name: 'Left', children: [], bodies: [0] }, { name: 'Right', children: [], bodies: [1] }] },
+	]);
+	assertBounds(model, { min: [1, 0, -0.04], max: [1.04, 2.01, 0.02] }, 1e-7);
+	assertVolume(model, 2 * VOLUME);
+});
+
+test('scaling and mirroring change the shape and keep the outside outside', async () => {
+	const normals = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]].flatMap((normal) => [normal, normal, normal, normal]).flat();
+	const bin = new Uint8Array([...buffer, ...new Uint8Array(new Float32Array(normals).buffer)]);
+	const withNode = (node: object, parent: object = {}) => boxWith((json) => {
+		json.nodes = [{ ...parent, children: [1] }, { mesh: 0, ...node }];
+		json.bufferViews.push({ buffer: 0, byteOffset: buffer.length, byteLength: normals.length * 4 });
+		json.accessors.push({ bufferView: 2, componentType: 5126, count: 24, type: 'VEC3' });
+		json.meshes[0].primitives[0].attributes.NORMAL = 2;
+	}, { bin });
+	const eighth = { rotation: [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)] };
+	const cases: [node: object, factor: number, size: number[], parent?: object][] = [
+		[{}, 1, [0.04, 0.01, 0.02]],
+		[{ scale: [1000, 1000, 1000] }, 1e9, [40, 10, 20]],
+		[{ scale: [2, 3, 4] }, 24, [0.08, 0.03, 0.08]],
+		[{ scale: [-1, 1, 1] }, 1, [0.04, 0.01, 0.02]],
+		[{ scale: [2, -3, 1] }, 6, [0.08, 0.03, 0.02]],
+		// Turned by 45° and then stretched along X, which slants the box.
+		[eighth, 2, [2 * 0.05 * Math.SQRT1_2, 0.05 * Math.SQRT1_2, 0.02], { scale: [2, 1, 1] }],
+	];
+	for (const [node, factor, size, parent] of cases) {
+		const model = await parse(withNode(node, parent));
+		assertVolume(model, VOLUME * factor);
+		const { min, max } = model.bounds;
+		size.forEach((value, i) => assert.ok(Math.abs(max[i as 0] - min[i as 0] - value) < value * 1e-6, JSON.stringify(node)));
+		assert.ok(model.shapes[0]?.normals, `normals of ${JSON.stringify(node)}`);
+		assert.deepEqual(model.warnings, []);
+	}
+	assert.match((await parse(withNode({ matrix: [1, 0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }))).warnings.join(), /slanted/);
+	assert.match((await parse(boxWith((json) => json.nodes.push({ mesh: 0, scale: [0, 0, 0] }) && json.scenes[0].nodes.push(1)))).warnings.join(), /scaled to nothing/);
+});
+
+test('reads integers that stand for fractions, strips and fans', async () => {
+	// A square of size 1 from four corners: as a strip, and as a fan.
+	const corners = { strip: [[0, 0], [1, 0], [0, 1], [1, 1]], fan: [[0, 0], [1, 0], [1, 1], [0, 1]] };
+	for (const [name, mode] of [['strip', 5], ['fan', 6]] as const) {
+		const data = new Int16Array(corners[name].flatMap(([x = 0, y = 0]) => [x * 32767, y * 32767, 32767, 0]));
+		const model = await parse(boxWith((json) => {
+			json.extensionsRequired = ['KHR_mesh_quantization'];
+			json.bufferViews = [{ buffer: 0, byteLength: 32, byteStride: 8 }];
+			json.accessors = [{ bufferView: 0, componentType: 5122, normalized: true, count: 4, type: 'VEC3' }];
+			json.meshes[0].primitives = [{ attributes: { POSITION: 0 }, mode }];
+			json.nodes[0].translation = [0, 0, 0];
+		}, { bin: new Uint8Array(data.buffer) }));
+		assert.equal(trianglesOf(model), 2);
+		assertBounds(model, { min: [0, 0, 1], max: [1, 1, 1] });
+		assert.ok(Math.abs(volumeOf(model) - 1 / 3) < 1e-6);
+	}
+});
+
+test('materials become bodies, and transparency needs the blend mode', async () => {
+	const model = await parse(boxWith((json) => {
+		const [primitive] = json.meshes[0].primitives;
+		json.materials = [
+			{ name: 'glass', alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 0.25] } },
+			{ name: 'solid', pbrMetallicRoughness: { baseColorFactor: [0, 0, 0, 0.25] } },
+			{ name: 'wood', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } },
+			{ name: 'plain' },
+		];
+		json.meshes[0].primitives = [0, 1, 2, 3, undefined].map((material) => ({ ...primitive, material }));
+	}));
+	assert.deepEqual(model.bodies.map(({ name, color, opacity }) => [name, color, opacity]), [
+		['Box (glass)', '#ff0000', 0.25],
+		['Box (solid)', '#000000', undefined],
+		['Box (wood)', undefined, undefined],
+		['Box (plain)', '#ffffff', undefined],
+		['Box', undefined, undefined],
+	]);
+	assert.deepEqual(model.warnings, ['Textures are not shown.']);
+});
+
+test('what is left out is reported', async () => {
+	const model = await parse(boxWith((json) => {
+		const [primitive] = json.meshes[0].primitives;
+		json.meshes[0].primitives.push({ ...primitive, mode: 1 }, { ...primitive, mode: 0 });
+		json.animations = [{ channels: [], samplers: [] }];
+		json.scenes.push({ nodes: [] });
+	}));
+	assert.deepEqual(model.warnings, ['Animations are not played.', 'The file has 2 scenes. Only one of them is shown.', 'Lines are not shown.', 'Points are not shown.']);
+});
+
+test('broken files name the problem', async () => {
+	const text = boxWith(() => {})['box.gltf'] as string;
+	await assertFails({ 'a.glb': '' }, /empty/);
+	await assertFails({ 'a.glb': glb.subarray(0, 600) }, /cut off: it has 600 of 1120 bytes/);
+	await assertFails({ 'a.glb': glb.subarray(0, 6) }, /cut off/);
+	await assertFails({ 'a.glb': glb.with(4, 1) }, /This is glTF 1/);
+	await assertFails({ 'a.glb': glb.with(13, 255) }, /sections is longer/);
+	await assertFails({ 'a.glb': glb.with(16, 0) }, /description of the model is missing/);
+	await assertFails({ 'a.gltf': text.slice(0, 300) }, /not a glTF file, or it is cut off/);
+	await assertFails({ 'a.gltf': '{}' }, /does not state its version/);
+	await assertFails({ 'a.gltf': 'null' }, /does not state its version/);
+	await assertFails({ 'a.gltf': text }, /box.bin, which contains the geometry, cannot be read/);
+	await assertFails({ 'a.gltf': text, 'box.bin': buffer.subarray(0, 100) }, /box.bin is cut off: it has 100 of 360 bytes/);
+	const faults: [RegExp, (json: any) => void][] = [
+		[/KHR_draco_mesh_compression, which is not supported/, (json) => (json.extensionsRequired = ['KHR_draco_mesh_compression'])],
+		[/version|glTF 1.0/, (json) => (json.asset.version = '1.0')],
+		[/lies outside of its data/, (json) => (json.bufferViews[0].byteLength = 1e6)],
+		[/lies outside of its data/, (json) => (json.accessors[0].count = 25)],
+		[/lies outside of its data/, (json) => (json.accessors[1].componentType = 99)],
+		[/damaged or too large/, (json) => (json.meshes = [{ name: 'Box' }])],
+		[/corner that does not exist/, (json) => (json.accessors[0].count = 3)],
+		[/node that does not exist/, (json) => (json.nodes[0].children = [7])],
+		[/belongs to several others/, (json) => (json.nodes[0].children = [0])],
+		[/no triangles/, (json) => delete json.nodes[0].mesh],
+		[/no triangles.*Lines are not shown/, (json) => (json.meshes[0].primitives[0].mode = 1)],
+	];
+	for (const [message, change] of faults) {
+		await assertFails(boxWith(change), message);
+	}
+});
