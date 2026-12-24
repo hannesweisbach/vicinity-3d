@@ -1,6 +1,6 @@
 # 01: Repository and handoff files
 
-Status: in progress
+Status: done
 Needs: none
 Size: S
 
@@ -18,12 +18,12 @@ A public repository with build, tests, CI and everything a fresh agent needs to 
 
 ## Acceptance check
 
-- [ ] CI is green on all three systems.
+- [x] CI is green on all three systems.
 - [x] The VSIX installs and the placeholder editor opens a model file.
 
 ## Handoff notes
 
-**Resume here:** the work is on branch `wp-01-repository`. `main` has only README, licence and git settings. Next: get CI green in the pull request on all three systems, tick the last check, set `Status: done` and remove this note. The user merges.
+Differs from the plan: `main` started with one direct commit (README, licence, git settings), because a pull request needs a branch to merge into. Everything after it goes through pull requests.
 
 For later packages:
 
