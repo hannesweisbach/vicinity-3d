@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+
+const triangle = (...corners: number[][]) => `facet normal 0 0 0\nouter loop\n${corners.map((c) => `vertex ${c.join(' ')}`).join('\n')}\nendloop\nendfacet\n`;
+const ONE = triangle([0, 0, 0], [1, 0, 0], [0, 1, 0]);
+
+/** Binary STL with one triangle for each list of nine coordinates. */
+function binary(header: string, triangles: number[][], attribute = 0): Uint8Array {
+	const bytes = new Uint8Array(84 + triangles.length * 50);
+	const view = new DataView(bytes.buffer);
+	bytes.set(new TextEncoder().encode(header));
+	view.setUint32(80, triangles.length, true);
+	triangles.forEach((corners, i) => {
+		corners.forEach((value, k) => view.setFloat32(84 + i * 50 + 12 + k * 4, value, true));
+		view.setUint16(84 + i * 50 + 48, attribute, true);
+	});
+	return bytes;
+}
+
+test('reads a text STL', async () => {
+	const { units, triangles, boundingBox } = (await fixtureJson('others.json'))['box-ascii.stl'];
+	const model = await parse({ 'box-ascii.stl': await fixture('box-ascii.stl') });
+	assert.equal(model.units, units);
+	assert.equal(trianglesOf(model), triangles);
+	assertBounds(model, boundingBox);
+	assert.ok(Math.abs(volumeOf(model) - 40 * 20 * 10) < 0.01);
+});
+
+test('reads binary STLs of the bracket', async () => {
+	const { boundingBox, volume, meshes } = await fixtureJson('bracket.json');
+	for (const [name, { deflection }] of Object.entries<any>(meshes)) {
+		const bytes = await fixture(name);
+		const model = await parse({ [name]: bytes });
+		assert.equal(trianglesOf(model), (bytes.length - 84) / 50);
+		assertBounds(model, boundingBox);
+		// The facets cut the round holes and the fillet by at most the deflection.
+		const roundArea = 2 * Math.PI * (4 + 4 + 6) * 8 + (Math.PI / 2) * 5 * 8;
+		assert.ok(Math.abs(volumeOf(model) - volume) < roundArea * deflection, `${name}: ${volumeOf(model)}`);
+		assert.deepEqual(model.tree, [{ name: name.replace('.stl', ''), children: [], bodies: [0] }]);
+	}
+});
+
+test('a binary file may start with the word solid', async () => {
+	const model = await parse({ 'a.stl': binary('solid facet', [[0, 0, 0, 2, 0, 0, 0, 3, 0]]) });
+	assert.equal(trianglesOf(model), 1);
+	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
+});
+
+test('every solid of a text file becomes a part with its name', async () => {
+	const model = await parse({ 'a.stl': `solid left arm\r\n${ONE}endsolid left arm\r\nSOLID\r\n${ONE.toUpperCase()}ENDSOLID\r\n` });
+	assert.deepEqual(model.bodies.map((body) => body.name), ['left arm', 'a']);
+});
+
+test('coordinates far from zero keep their precision', async () => {
+	const x = 4_500_000;
+	const model = await parse({ 'a.stl': `solid\n${triangle([x, 0, 0], [x + 2, 0, 0], [x, 3, 0])}endsolid` });
+	assert.deepEqual(model.bounds, { min: [x, 0, 0], max: [x + 2, 3, 0] });
+	assert.ok(model.shapes[0]?.positions.every((value) => Math.abs(value) < 4));
+});
+
+test('what is left out is reported', async () => {
+	const good = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+	const damaged = await parse({ 'a.stl': binary('', [good, [0, 0, NaN, 1, 0, 0, 0, 1, 0]]) });
+	assert.equal(trianglesOf(damaged), 1);
+	assert.match(damaged.warnings.join(), /1 triangles with invalid coordinates/);
+	assert.match((await parse({ 'a.stl': binary('', [good], 0x801f) })).warnings.join(), /colours/);
+	assert.match((await parse({ 'a.stl': new Uint8Array([...binary('', [good]), 1, 2, 3]) })).warnings.join(), /last 3 bytes/);
+	assert.match((await parse({ 'a.stl': `solid\ncolor 1 0 0\n${ONE}endsolid` })).warnings.join(), /1 lines/);
+	assert.deepEqual((await parse({ 'a.stl': binary('', [good]) })).warnings, []);
+});
+
+test('broken files name the problem', async () => {
+	const bracket = await fixture('bracket-coarse.stl');
+	const text = new TextDecoder().decode(await fixture('box-ascii.stl'));
+	await assertFails({ 'a.stl': '' }, /empty/);
+	await assertFails({ 'a.stl': bracket.subarray(0, 10_000) }, /cut off: it has 10000 of 20684 bytes/);
+	await assertFails({ 'a.stl': bracket.subarray(0, 50) }, /cut off: it has 50 of at least 84/);
+	await assertFails({ 'a.stl': text.slice(0, text.length / 2) }, /cut off|corners|number/);
+	await assertFails({ 'a.stl': text.slice(0, text.lastIndexOf('endsolid')) }, /cut off/);
+	await assertFails({ 'a.stl': 'This is a letter and not a model. '.repeat(10) }, /not an STL file/);
+	await assertFails({ 'a.stl': binary('', []) }, /no triangles/);
+	await assertFails({ 'a.stl': 'solid empty\nendsolid empty' }, /no triangles/);
+	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1,5 0 0')}endsolid` }, /Line 5: “1,5” is not a number/);
+	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1 0')}endsolid` }, /Line 5: a number is missing/);
+	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0\n', '')}endsolid` }, /three corners/);
+});

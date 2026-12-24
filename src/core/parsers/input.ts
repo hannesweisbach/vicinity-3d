@@ -1,0 +1,51 @@
+import type { ModelDoc } from '../model.ts';
+
+/** What a parser gets. It has no other access to files. */
+export interface ParserInput {
+	/** File name without its folder. */
+	name: string;
+	bytes: Uint8Array;
+	/** Reads a file that belongs to the model, such as `box.mtl`. Undefined if it cannot be read. */
+	readCompanion(path: string): Promise<Uint8Array | undefined>;
+}
+
+export type Parser = (input: ParserInput) => Promise<ModelDoc>;
+
+/** A file cannot be shown. The message is for the user: what is wrong and, if possible, what helps. */
+export class ModelError extends Error {
+	override readonly name = 'ModelError';
+}
+
+/** The file name without its ending, for parts that have no name of their own. */
+export function baseName(name: string): string {
+	return name.replace(/\.[^.]*$/, '') || name;
+}
+
+export function decodeText(bytes: Uint8Array): string {
+	try {
+		return new TextDecoder().decode(bytes);
+	} catch {
+		throw new ModelError('This text file is too large. Export the model in a binary format, for example binary STL or GLB.');
+	}
+}
+
+/** Splits a text into lines without copying it as a whole. Line numbers start at 1. */
+export function* linesOf(text: string): Generator<{ line: string; number: number }> {
+	const separator = text.includes('\n') ? '\n' : '\r';
+	let start = 0;
+	for (let number = 1; start < text.length; number++) {
+		const next = text.indexOf(separator, start);
+		const end = next === -1 ? text.length : next;
+		yield { line: text.slice(start, end).trim(), number };
+		start = end + 1;
+	}
+}
+
+/** Reads a number from a text file. `where` starts the error message, for example "Line 12". */
+export function parseNumber(word: string | undefined, where: string): number {
+	const value = Number(word);
+	if (!word || !Number.isFinite(value)) {
+		throw new ModelError(word ? `${where}: “${word}” is not a number.` : `${where}: a number is missing.`);
+	}
+	return value;
+}

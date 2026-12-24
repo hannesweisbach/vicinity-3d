@@ -1,0 +1,28 @@
+import type { ModelFormat } from '../../shared/formats.ts';
+import type { ModelDoc } from '../model.ts';
+import type { Parser, ParserInput } from './input.ts';
+import { ModelError } from './input.ts';
+import { parseStl } from './stl.ts';
+
+const PARSERS: Partial<Record<ModelFormat, Parser>> = {
+	stl: parseStl,
+};
+
+/** Reads a model. Every failure is a `ModelError` with a message for the user. */
+export async function parseModel(format: ModelFormat, input: ParserInput): Promise<ModelDoc> {
+	const parse = PARSERS[format];
+	if (!parse) {
+		throw new ModelError(`${format.toUpperCase()} files cannot be shown yet.`);
+	}
+	if (input.bytes.length === 0) {
+		throw new ModelError('The file is empty.');
+	}
+	try {
+		return await parse(input);
+	} catch (error) {
+		if (error instanceof ModelError) {
+			throw error;
+		}
+		throw new ModelError(`The file is damaged or too large to read (${error instanceof Error ? error.message : error}).`, { cause: error });
+	}
+}

@@ -1,0 +1,220 @@
+import type { Body, Bounds, ModelDoc, PartNode, Placement, Shape, Units, UpAxis, Vec3 } from '../model.ts';
+import { IDENTITY, numberBodies, placePoint } from '../model.ts';
+import type { ModelFormat } from '../../shared/formats.ts';
+import { ModelError } from './input.ts';
+
+/** Triangles as they are in a file: vertices may be unused, damaged or far from zero. */
+export interface RawMesh {
+	/** 64 bits if the file has more digits than 32 bits can hold. */
+	positions: Float32Array | Float64Array;
+	/** One for each vertex, of any length. */
+	normals?: Float32Array | undefined;
+	indices: Uint32Array;
+}
+
+export interface NewBody {
+	name: string;
+	/** From `addMesh`. */
+	shape: number;
+	placement?: Placement;
+	color?: string | undefined;
+	opacity?: number | undefined;
+}
+
+/** A shape farther from zero than this many times its size is moved. See `Shape` in `model.ts`. */
+const MAX_OFFSET = 10;
+
+/** Collects shapes and bodies and keeps the rules of `ModelDoc`, so that the parsers need not. */
+export class ModelBuilder {
+	readonly companions = new Set<string>();
+	readonly #warnings = new Set<string>();
+	readonly #shapes: Shape[] = [];
+	/** How far each shape was moved towards zero. The placements of its bodies make up for it. */
+	readonly #offsets: Vec3[] = [];
+	readonly #bodies: Omit<Body, 'first'>[] = [];
+	#damagedTriangles = 0;
+
+	/** Repeated warnings appear once. */
+	warn(text: string): void {
+		this.#warnings.add(text);
+	}
+
+	/** Returns the number of the new shape, or undefined if the mesh has no usable triangle. */
+	addMesh(mesh: RawMesh): number | undefined {
+		const { positions, normals, indices, damaged } = keepUsed(mesh);
+		this.#damagedTriangles += damaged;
+		if (indices.length === 0) {
+			return undefined;
+		}
+		const offset = offsetOf(positions);
+		const directions = normals && usableNormals(positions, normals, indices);
+		if (normals && !directions) {
+			this.warn('Some normals in this file contradict their triangles. The part is shown without smooth shading.');
+		}
+		this.#offsets.push(offset);
+		return this.#shapes.push({
+			positions: moved(positions, offset),
+			...(directions && { normals: directions }),
+			indices,
+			linePositions: new Float32Array(),
+			faces: [],
+			edges: [],
+			corners: [],
+			texts: [],
+		}) - 1;
+	}
+
+	/** Returns the number of the new body, for the tree. */
+	addBody({ placement = IDENTITY, ...body }: NewBody): number {
+		const position = placePoint(placement, this.#offsets[body.shape] ?? [0, 0, 0]);
+		const { name, shape, color, opacity } = body;
+		return this.#bodies.push({
+			name,
+			shape,
+			placement: [...placement.slice(0, 12), ...position, 1],
+			...(color !== undefined && { color }),
+			...(opacity !== undefined && opacity < 1 && { opacity }),
+		}) - 1;
+	}
+
+	build({ format, units, up, tree }: { format: ModelFormat; units: Units; up: UpAxis; tree: PartNode[] }): ModelDoc {
+		if (this.#bodies.length === 0) {
+			throw new ModelError(['The file contains no triangles.', ...this.#warnings].join(' '));
+		}
+		if (this.#damagedTriangles > 0) {
+			this.warn(`${this.#damagedTriangles} triangles with invalid coordinates are not shown.`);
+		}
+		return {
+			format,
+			units,
+			up,
+			bounds: boundsOf(this.#shapes, this.#bodies),
+			shapes: this.#shapes,
+			bodies: numberBodies(this.#shapes, this.#bodies),
+			tree,
+			layers: [],
+			companions: [...this.companions],
+			warnings: [...this.#warnings],
+		};
+	}
+}
+
+/**
+ * Removes vertices that no triangle uses, and triangles with coordinates that are not
+ * numbers. This and the functions below run for millions of triangles, so they create no
+ * objects in their loops.
+ */
+function keepUsed({ positions, normals, indices }: RawMesh): RawMesh & { damaged: number } {
+	const vertexCount = positions.length / 3;
+	const isUsable = (vertex: number) =>
+		Number.isFinite((positions[vertex * 3] ?? NaN) + (positions[vertex * 3 + 1] ?? NaN) + (positions[vertex * 3 + 2] ?? NaN));
+	const triangles = new Uint32Array(indices.length - (indices.length % 3));
+	const newNumber = new Int32Array(vertexCount).fill(-1);
+	const used = new Uint32Array(vertexCount);
+	let usedCount = 0;
+	let length = 0;
+	for (let i = 0; i < triangles.length; i += 3) {
+		const [a, b, c] = [indices[i] as number, indices[i + 1] as number, indices[i + 2] as number];
+		if (a >= vertexCount || b >= vertexCount || c >= vertexCount) {
+			throw new ModelError('The file is damaged: a triangle uses a corner that does not exist.');
+		}
+		if (!isUsable(a) || !isUsable(b) || !isUsable(c)) {
+			continue;
+		}
+		for (let k = 0; k < 3; k++) {
+			const vertex = indices[i + k] as number;
+			if (newNumber[vertex] === -1) {
+				newNumber[vertex] = usedCount;
+				used[usedCount++] = vertex;
+			}
+			triangles[length++] = newNumber[vertex] as number;
+		}
+	}
+	const pick = <T extends Float32Array | Float64Array>(source: T, target: T): T => {
+		for (let i = 0; i < target.length; i++) {
+			target[i] = source[(used[Math.trunc(i / 3)] as number) * 3 + (i % 3)] as number;
+		}
+		return target;
+	};
+	const size = usedCount * 3;
+	return {
+		positions: positions instanceof Float64Array ? pick(positions, new Float64Array(size)) : pick(positions, new Float32Array(size)),
+		normals: normals && pick(normals, new Float32Array(size)),
+		indices: length === triangles.length ? triangles : triangles.slice(0, length),
+		damaged: (triangles.length - length) / 3,
+	};
+}
+
+/** Subtracts the offset before the numbers lose their last digits in 32 bits. */
+function moved(positions: Float32Array | Float64Array, offset: Vec3): Float32Array {
+	const result = new Float32Array(positions.length);
+	for (let i = 0; i < positions.length; i++) {
+		result[i] = (positions[i] as number) - (offset[i % 3] as number);
+	}
+	return result;
+}
+
+function offsetOf(positions: Float32Array | Float64Array): Vec3 {
+	const { min, max } = extentOf(positions);
+	const size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+	const farthest = Math.max(...min.map(Math.abs), ...max.map(Math.abs));
+	return farthest > size * MAX_OFFSET ? [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] : [0, 0, 0];
+}
+
+function extentOf(positions: ArrayLike<number>, placement: Placement = IDENTITY): Bounds {
+	const extent = [0, 1, 2].map((axis) => {
+		const [mx = 0, my = 0, mz = 0, offset = 0] = [placement[axis], placement[axis + 4], placement[axis + 8], placement[axis + 12]];
+		let min = Infinity;
+		let max = -Infinity;
+		for (let i = 0; i < positions.length; i += 3) {
+			const value = mx * (positions[i] as number) + my * (positions[i + 1] as number) + mz * (positions[i + 2] as number) + offset;
+			min = value < min ? value : min;
+			max = value > max ? value : max;
+		}
+		return { min, max };
+	}) as [Side, Side, Side];
+	const [x, y, z] = extent;
+	return { min: [x.min, y.min, z.min], max: [x.max, y.max, z.max] };
+}
+
+interface Side {
+	min: number;
+	max: number;
+}
+
+function boundsOf(shapes: Shape[], bodies: Omit<Body, 'first'>[]): Bounds {
+	const extents = bodies.map((body) => extentOf(shapes[body.shape]?.positions ?? [], body.placement));
+	const side = (pick: (a: number, b: number) => number, key: 'min' | 'max'): Vec3 =>
+		extents.map((extent) => extent[key]).reduce((a, b) => [pick(a[0], b[0]), pick(a[1], b[1]), pick(a[2], b[2])]);
+	return { min: side(Math.min, 'min'), max: side(Math.max, 'max') };
+}
+
+/** Gives the normals length 1. Undefined if one has no direction or points to the back of its triangle. */
+function usableNormals(positions: ArrayLike<number>, normals: Float32Array, indices: Uint32Array): Float32Array | undefined {
+	const result = new Float32Array(normals.length);
+	for (let i = 0; i < normals.length; i += 3) {
+		const length = Math.hypot(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
+		if (!(length > 0 && Number.isFinite(length))) {
+			return undefined;
+		}
+		for (let axis = 0; axis < 3; axis++) {
+			result[i + axis] = (normals[i + axis] ?? 0) / length;
+		}
+	}
+	const at = (array: ArrayLike<number>, vertex: number, axis: number) => array[vertex * 3 + axis] as number;
+	for (let i = 0; i < indices.length; i += 3) {
+		const [a, b, c] = [indices[i] as number, indices[i + 1] as number, indices[i + 2] as number];
+		let agreement = 0;
+		for (let axis = 0; axis < 3; axis++) {
+			const [next, last] = [(axis + 1) % 3, (axis + 2) % 3];
+			const front =
+				(at(positions, b, next) - at(positions, a, next)) * (at(positions, c, last) - at(positions, a, last)) -
+				(at(positions, b, last) - at(positions, a, last)) * (at(positions, c, next) - at(positions, a, next));
+			agreement += front * (at(result, a, axis) + at(result, b, axis) + at(result, c, axis));
+		}
+		if (agreement < 0) {
+			return undefined;
+		}
+	}
+	return result;
+}
