@@ -11,6 +11,7 @@ Agents read and answer annotations and ask about geometry, also without VS Code 
 ## Read first
 
 - `src/core/notes.ts`
+- `src/shared/notesFile.ts`
 - `src/core/vicinity.ts`
 - `src/core/parsers/index.ts`
 - `docs/architecture.md`

@@ -40,3 +40,28 @@ what, why, and which packages it affects.
 - **The kernel's own output is switched off** in `src/core/occt.ts`. It prints
   statistics to standard output, which would break the MCP protocol.
 - **The worker is an ES module** (`.mjs`), because the kernel needs `import.meta.url`.
+
+## 2026-12-24: Interfaces (package 03)
+
+- **Shapes and bodies are separate.** A part that is used 300 times is stored once and
+  placed 300 times. A placement only turns and moves, so lengths, radii and areas never
+  need converting. Parsers apply scaling and mirroring to the shape.
+- **No separate origin for large coordinates.** The placement has 64-bit numbers and the
+  points of a shape have 32 bits, so the offset goes into the placement. The model check
+  rejects a shape that is too far from zero.
+- **`ref` is a letter and a number,** counted through all bodies: `f12`, `e31`, `c5`,
+  `b0`. It is short for agents and unique for every use of a part.
+- **The hash moved from `model` to each pointer** in the notes file. Annotations in one
+  file can belong to different versions of the model, and a single hash would declare old
+  `ref` values valid. Affects 11, 13 and 14.
+- **The place in a later version (`match`) is already part of the format,** so that
+  package 13 does not change it.
+- **Holes and pins use the same word as edges:** `convex` is false for a hole. The
+  `center` of a hole is the middle of its axis.
+- **The schema is registered for `*.step.notes.json` and so on,** not for
+  `*.notes.json`. The plain ending could belong to other tools, and VS Code would show
+  errors in their files.
+- **The schema accepts unknown fields,** so that an older version can keep the data of a
+  newer one. It uses draft 7, which VS Code supports completely.
+- **`ajv` is a development dependency** and checks the schema in tests. Package 11
+  decides how the extension checks files at run time.

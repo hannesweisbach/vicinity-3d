@@ -30,6 +30,9 @@ Read STEP files with exact surfaces, edges, part names and colours.
 
 - Use the *indexed* groups of `occt-wasm`; hashes can collide.
 - Release every shape, also when an error occurs.
+- The kernel gives angles in radians and locations row by row; `ModelDoc` uses degrees and matrices column by column.
+- A full circle has a start vertex in STEP, but no corner in the `ModelDoc`.
+- Check whether the kernel gives colours in linear RGB; `ModelDoc` uses sRGB.
 - The kernel converts every file to mm. Report `mm`.
 - Face groups of `meshShape` count triangle indices, not triangles.
 - The normal of `surfaceData` can point into the solid. Take the outward direction from `surfaceNormal`. The same applies to the question whether a cylinder is a hole or a pin.

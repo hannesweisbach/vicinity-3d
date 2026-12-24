@@ -31,6 +31,7 @@ Find faces and edges in plain triangles, so that a click in an OpenSCAD model gi
 ## Watch out
 
 - OpenSCAD cylinders have 30 facets or fewer by default. Their corners lie on the true circle, the facet centres inside it.
+- The triangles of a face must follow each other, so sort them by face. Triangles that belong to no recognised face form faces of the kind `other`.
 - Meshes can have gaps and duplicate triangles. The result may be worse, but it must not fail.
 - Real exports from OpenSCAD, SolidCraft or MitCad are very helpful here; ask the user whether some are available.
 
