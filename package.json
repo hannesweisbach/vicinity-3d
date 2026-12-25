@@ -91,6 +91,7 @@
 	"scripts": {
 		"build": "node esbuild.mjs",
 		"watch": "node esbuild.mjs --watch",
+		"dev": "node scripts/dev-page.mjs",
 		"typecheck": "tsc -p . && tsc -p webview",
 		"test": "node --test \"test/**/*.test.ts\"",
 		"check": "npm run typecheck && npm test && npm run build",
@@ -106,6 +107,7 @@
 		"earcut": "^3.3.0",
 		"esbuild": "^0.28.2",
 		"occt-wasm": "5.28.0",
+		"playwright-core": "^1.66.1",
 		"three": "^0.188.0",
 		"typescript": "^7.1.2"
 	}

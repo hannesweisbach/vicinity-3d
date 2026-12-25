@@ -59,10 +59,14 @@ The user merges without squashing, so every commit lands on `main` as it is.
 eval "$(fnm env --shell zsh)" && fnm use   # needed in each new shell if node is missing
 npm run check       # types, tests, build
 npm run package     # check, production build, .vsix
+npm run dev         # the viewer in a plain browser page, without VS Code
 node --test test/formats.test.ts           # one test file
 node scripts/make-fixtures.mjs             # recreate the test models
 node scripts/kernel-check.mjs file.step    # what the STEP kernel reads, with times
 ```
+
+The browser tests use the first installed browser of Chrome, Edge and Brave that has
+version 128 or newer. `VICINITY_BROWSER=<path>` chooses another Chromium browser.
 
 ## Conventions
 
