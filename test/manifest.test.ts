@@ -25,6 +25,18 @@ test('every view type in the manifest is registered in code', async () => {
 	}
 });
 
+test('every command and setting in the manifest exists in code', async () => {
+	const { commands, menus, configuration } = manifest.contributes;
+	const read = (name: string) => readFile(new URL(`../src/extension/${name}.ts`, import.meta.url), 'utf8');
+	const [registered, used] = await Promise.all([read('extension'), read('editorProvider')]);
+	for (const { command } of [...commands, ...Object.values<{ command: string }[]>(menus).flat()]) {
+		assert.ok(registered.includes(`registerCommand('${command}'`), command);
+	}
+	for (const [name, { default: value }] of Object.entries<{ default: unknown }>(configuration.properties)) {
+		assert.ok(used.includes(`get('${name.replace('vicinity3d.', '')}', ${value})`), name);
+	}
+});
+
 test('.gltf files keep opening as text', () => {
 	const editor = editors.find((e) => e.selector.some((s) => s.filenamePattern === '*.gltf'));
 	assert.equal(editor?.priority, 'option');

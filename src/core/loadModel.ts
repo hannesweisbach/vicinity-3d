@@ -26,7 +26,8 @@ export async function loadModel(file: string, report: (text: string) => void = (
 	const bytes = await readModelFile(file);
 	const companions = new Map<string, Uint8Array | undefined>();
 	const readCompanion = async (path: string) => {
-		const content = isRelative(path) ? await readRegularFile(resolve(dirname(file), path.replaceAll('\\', '/'))).catch(() => undefined) : undefined;
+		const place = companionPath(file, path);
+		const content = place === undefined ? undefined : await readRegularFile(place).catch(() => undefined);
 		companions.set(path, content);
 		return content;
 	};
@@ -45,11 +46,13 @@ export async function loadModel(file: string, report: (text: string) => void = (
 }
 
 /**
- * A model may only name files relative to itself. Absolute paths would not work on another
- * computer, and on Windows a path to a server would send the user's login to it.
+ * Where a file is that a model names. A model may only name files relative to itself:
+ * absolute paths would not work on another computer, and on Windows a path to a server would
+ * send the user's login to it. For those, the result is undefined.
  */
-function isRelative(path: string): boolean {
-	return path !== '' && !/^([/\\]|[a-z][a-z0-9+.-]*:)/i.test(path);
+export function companionPath(file: string, path: string): string | undefined {
+	const isRelative = path !== '' && !/^([/\\]|[a-z][a-z0-9+.-]*:)/i.test(path);
+	return isRelative ? resolve(dirname(file), path.replaceAll('\\', '/')) : undefined;
 }
 
 /** Pipes and devices could keep the reader waiting forever. */

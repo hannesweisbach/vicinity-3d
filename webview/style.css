@@ -147,3 +147,68 @@ body {
 .axis-z {
 	background: #1d5fd1;
 }
+
+.notices {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 6px;
+	pointer-events: none;
+}
+
+.viewer ~ .notices {
+	inset: auto 10px 28px;
+}
+
+.notice {
+	margin: 0;
+	padding: 6px 10px;
+	max-width: 60ch;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	border-radius: 5px;
+	color: var(--vscode-editorWidget-foreground);
+	background: var(--vscode-editorWidget-background);
+	pointer-events: auto;
+}
+
+.notice-problem {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	border-color: var(--vscode-inputValidation-errorBorder);
+}
+
+/* Small models are there before anybody could read it. */
+.viewer ~ .notices .notice-progress {
+	animation: appear 0s 400ms backwards;
+}
+
+@keyframes appear {
+	from {
+		visibility: hidden;
+	}
+}
+
+.notice-problem button {
+	flex: none;
+	padding: 4px 10px;
+	border: 1px solid var(--vscode-button-border, transparent);
+	border-radius: 3px;
+	color: var(--vscode-button-foreground);
+	background: var(--vscode-button-background);
+	font: inherit;
+	cursor: pointer;
+}
+
+.notice-warnings ul {
+	max-height: 30vh;
+	margin: 6px 0 0;
+	padding-left: 18px;
+	overflow: auto;
+}
+
+.notice-warnings summary {
+	cursor: pointer;
+}

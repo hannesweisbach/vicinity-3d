@@ -1,7 +1,6 @@
 // Messages between the parts of the extension. Host ↔ webview use `postMessage`. The MCP
 // server and the host talk through a local socket, one JSON object per line.
 import type { ModelDoc, Vec3 } from '../core/model.ts';
-import type { ModelFormat } from './formats.ts';
 import type { Camera, NotesChange, NotesFile } from './notesFile.ts';
 
 export type ViewName = 'iso' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
@@ -20,14 +19,17 @@ export interface ScreenshotOptions {
 }
 
 export type HostToWebview =
-	/** The first message: what is being opened. `format` is missing if the extension does not know it. */
-	| { type: 'file'; name: string; format?: ModelFormat; size: number }
 	/** The model is still loading; `text` says what is happening. */
 	| { type: 'progress'; text: string }
 	/** A new model, or a new version of it. Ends `progress` and removes a `problem`. */
 	| { type: 'model'; model: ModelDoc; sha256: string }
-	/** Loading failed. The last good model stays visible. */
-	| { type: 'problem'; text: string }
+	/** Loading failed, or needs the user's agreement. Ends `progress`. The last good model stays visible. */
+	| {
+			type: 'problem';
+			text: string;
+			/** Label of a button that sends `reload`. Without it, there is nothing the user could do here. */
+			action?: string;
+	  }
 	/** All notes for this model, after every change. `notes` is missing if there is no file yet or it is damaged. */
 	| { type: 'notes'; notes?: NotesFile; problem?: string }
 	/** What the agent points at. Replaces the previous highlights; an empty list removes them. */
@@ -37,6 +39,7 @@ export type HostToWebview =
 export type WebviewToHost =
 	/** The webview can receive messages. It sends this again after it was hidden and rebuilt. */
 	| { type: 'ready' }
+	/** The user wants to load the file now, even if it is very large. */
 	| { type: 'reload' }
 	| { type: 'changeNotes'; change: NotesChange }
 	/** The user removed the agent's highlights. */
