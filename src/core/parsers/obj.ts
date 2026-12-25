@@ -15,7 +15,7 @@ interface Material {
 interface Piece {
 	part: string;
 	material: string;
-	/** Three corners for each triangle, as indices into the lists of the file. A normal of -1 is missing. */
+	/** Three corners for each triangle, as indices into the lists of the file. A normal of -1 is missing, and one behind the end of the list is wrong. */
 	vertices: number[];
 	normals: number[];
 }
@@ -75,7 +75,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				}
 				const corners = words.map((word) => word.split('/'));
 				const vertices = corners.map(([vertex]) => indexOf(vertex, positions.length / 3, where));
-				const directions = corners.map(([, , normal]) => (normal ? indexOf(normal, normals.length / 3, where) : -1));
+				const directions = corners.map(([, , normal]) => (normal ? normalIndexOf(normal, normals.length / 3) : -1));
 				if (corners.length < 3) {
 					throw new ModelError(`${where}: a face needs at least three corners.`);
 				}
@@ -154,15 +154,17 @@ function withoutComment(line: string): string {
 }
 
 function nameIn(line: string): string {
-	return line.split(/\s+/).slice(1).join(' ');
+	return line.replace(/^\S+\s*/, '');
 }
 
 /** Without a space behind the “#”, it can be a number, as in “Material #25”. */
-const COMMENT_AFTER_NAME = /\s#\s.*$/;
+function withoutCommentAfterName(name: string): string {
+	return name.replace(/\s#\s.*$/, '').trimEnd();
+}
 
 /** The complete name comes first, because names such as “Material #25” are common. Otherwise, a comment follows the name. */
 function materialName(name: string, materials: Map<string, Material>): string {
-	const short = name.replace(/\s#.*$/, '');
+	const short = name.replace(/\s#.*$/, '').trimEnd();
 	return !materials.has(name) && materials.has(short) ? short : name;
 }
 
@@ -174,6 +176,13 @@ function indexOf(word: string | undefined, count: number, where: string): number
 		throw new ModelError(`${where}: this face uses element ${number}, but the file has only ${count} before this line.`);
 	}
 	return index;
+}
+
+/** Normals may follow after the faces. The model builder reports those that do not exist. */
+function normalIndexOf(word: string, count: number): number {
+	const number = Number(word);
+	const index = number < 0 ? count + number : number - 1;
+	return Number.isInteger(index) && index >= 0 ? index : Infinity;
 }
 
 /**
@@ -245,7 +254,7 @@ function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {
 	const normalCount = normals.length / 3;
 	for (let i = 0; i < indices.length; i++) {
 		const vertex = piece.vertices[i] as number;
-		const normal = hasNormals ? (piece.normals[i] as number) : 0;
+		const normal = hasNormals ? Math.min(piece.normals[i] as number, normalCount) : 0;
 		const key = vertex * (normalCount + 1) + normal;
 		let index = numbers.get(key);
 		if (index === undefined) {
@@ -277,43 +286,34 @@ async function readMaterials(names: string, materials: Map<string, Material>, re
 			model.warn(`The file ${file} with the colours cannot be read.`);
 			continue;
 		}
-		try {
-			parseMaterials(decodeText(bytes), materials, model);
-		} catch (error) {
+		const [problem, ...others] = parseMaterials(decodeText(bytes), materials, model);
+		if (problem) {
 			// Wrong colours are no reason to hide the geometry.
-			model.warn(`The colours in ${file} could not be read completely. ${error instanceof ModelError ? error.message : error}`);
+			model.warn(`The colours in ${file} could not be read completely. ${problem}${others.length > 0 ? ` There are ${others.length + 1} such lines.` : ''}`);
 		}
 	}
 }
 
 /** Each name ends with `.mtl`. If a file is missing, the viewer waits for exactly this name to appear. */
 function splitFileNames(names: string): string[] {
-	const files: string[] = [];
-	let words: string[] = [];
-	for (const word of names.replace(COMMENT_AFTER_NAME, '').split(/\s+/)) {
-		words.push(word);
-		if (/\.mtl$/i.test(word)) {
-			files.push(words.join(' '));
-			words = [];
-		}
-	}
-	return words.length > 0 ? [...files, words.join(' ')] : files;
+	return withoutCommentAfterName(names).split(/(?<=\.mtl)\s+/i);
 }
 
-function parseMaterials(text: string, materials: Map<string, Material>, model: ModelBuilder): void {
+/** Returns what is wrong with single lines. The other lines still count. */
+function parseMaterials(text: string, materials: Map<string, Material>, model: ModelBuilder): string[] {
+	const problems: string[] = [];
 	let current: Material = {};
 	/** Whether the current material has a `d`. */
 	let hasOpacity = false;
-	for (const { line, number } of linesOf(text)) {
+	const read = (line: string, where: string) => {
 		const [keyword = '', ...values] = withoutComment(line).split(/\s+/);
-		const where = `Line ${number}`;
 		switch (keyword) {
 			case 'newmtl': {
 				current = {};
 				hasOpacity = false;
 				const name = nameIn(line);
 				materials.set(name, current);
-				const short = name.replace(COMMENT_AFTER_NAME, '');
+				const short = withoutCommentAfterName(name);
 				if (!materials.has(short)) {
 					materials.set(short, current);
 				}
@@ -342,5 +342,16 @@ function parseMaterials(text: string, materials: Map<string, Material>, model: M
 			case 'map_Kd':
 				model.warn('Textures are not shown.');
 		}
+	};
+	for (const { line, number } of linesOf(text)) {
+		try {
+			read(line, `Line ${number}`);
+		} catch (error) {
+			if (!(error instanceof ModelError)) {
+				throw error;
+			}
+			problems.push(error.message);
+		}
 	}
+	return problems;
 }

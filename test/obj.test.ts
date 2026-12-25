@@ -96,6 +96,24 @@ test('a damaged normal is no reason to refuse the file', async () => {
 	}
 });
 
+test('normals may follow after the faces', async () => {
+	const model = await parse({ 'a.obj': `${SQUARE}f 1//1 2//1 3//2\nvn 1 0 1\nvn 0 0 1\n` });
+	assert.equal(model.shapes[0]?.normals?.length, 9);
+	assert.deepEqual(model.warnings, []);
+});
+
+test('a wrong reference to a normal only affects its triangle', async () => {
+	for (const wrong of ['9', '-9', '0', 'x', '1.5']) {
+		const model = await parse({ 'a.obj': `${SQUARE}vn 1 0 1\nf 1//1 2//1 3//1\nf 1//1 3//1 4//${wrong}\n` });
+		assert.equal(trianglesOf(model), 2);
+		assert.ok(model.shapes[0]?.normals, wrong);
+		assert.match(model.warnings.join(), /^Some normals in this file are damaged/, wrong);
+	}
+	const none = await parse({ 'a.obj': `${SQUARE}f 1//1 2//2 3//3\n` });
+	assert.equal(none.shapes[0]?.normals, undefined);
+	assert.equal(none.warnings.length, 1);
+});
+
 test('normals are used if every corner has a sensible one', async () => {
 	const normals = 'vn 0 0 5\nvn 0 0 -1\nvn 0 0 0\n';
 	const smooth = await parse({ 'a.obj': `${SQUARE}${normals}f 1//1 2//1 3//1 4//1\n` });
@@ -164,6 +182,24 @@ test('d decides about transparency, and Tr only without it', async () => {
 		const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\n`, 'a.mtl': mtl });
 		assert.equal(model.bodies[0]?.opacity, opacity, lines);
 	}
+});
+
+test('one damaged colour does not affect the others', async () => {
+	const model = await parse({
+		'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\nusemtl green\nf 1 3 4\nusemtl blue\nf 1 2 4\n`,
+		'a.mtl': 'newmtl red\nKd 1,0 0 0\nd 0.5\nnewmtl green\nKd 0 1 0\nd half\nnewmtl blue\nKd 0 0 1\n',
+	});
+	assert.deepEqual(model.bodies.map(({ color, opacity }) => [color, opacity]), [[undefined, 0.5], ['#00ff00', undefined], ['#0000ff', undefined]]);
+	assert.deepEqual(model.warnings, ['The colours in a.mtl could not be read completely. Line 2: “1,0” is not a number. There are 2 such lines.']);
+});
+
+test('names keep all their spaces', async () => {
+	const files = { 'my  colours.mtl': 'newmtl dark  red\nKd 0.5 0 0\nnewmtl dark red\nKd 1 0 0\n' };
+	const obj = `mtllib gone.mtl  my  colours.mtl\n${SQUARE}o Bolt  1\nusemtl dark  red\nf 1 2 3\no Bolt 1\nusemtl dark red\nf 1 3 4\n`;
+	const model = await parse({ 'a.obj': obj, ...files });
+	assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['Bolt  1', '#800000'], ['Bolt 1', '#ff0000']]);
+	assert.deepEqual(model.companions, ['gone.mtl', 'my  colours.mtl']);
+	assert.deepEqual((await parse({ 'a.obj': obj.replace('gone.mtl  ', ''), ...files })).companions, ['my  colours.mtl']);
 });
 
 test('a # can be a part of a name', async () => {
