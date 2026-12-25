@@ -133,7 +133,11 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 		}
 		const node = tree.get(entry.part) ?? { name: entry.part, children: [], bodies: [] };
 		const title = (pieceCount.get(entry.part) ?? 0) > 1 && entry.material ? `${entry.part} (${entry.material})` : entry.part;
-		node.bodies.push(model.addBody({ name: title, shape, ...materials.get(materialName(entry.material, materials)) }));
+		const material = materials.get(materialName(entry.material, materials));
+		if (entry.material && !material && materials.size > 0) {
+			model.warn('Some parts use a colour that does not exist in the colour files.');
+		}
+		node.bodies.push(model.addBody({ name: title, shape, ...material }));
 		tree.set(entry.part, node);
 	}
 	return model.build({ format: 'obj', units: 'unknown', up: '+Z', tree: [...tree.values()] });
@@ -290,6 +294,9 @@ function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {
 async function readMaterials(names: string, materials: Map<string, Material>, readCompanion: ParserInput['readCompanion'], model: ModelBuilder): Promise<void> {
 	const whole = await readCompanion(names);
 	for (const file of whole ? [names] : splitFileNames(names)) {
+		if (model.companions.has(file)) {
+			continue;
+		}
 		const bytes = file === names ? whole : await readCompanion(file);
 		model.companions.add(file);
 		if (!bytes) {
@@ -336,7 +343,7 @@ function parseMaterials(text: string, materials: Map<string, Material>, model: M
 				}
 				// A single number is a grey.
 				const red = parseNumber(values[0], where);
-				current.color = srgbToHex(values.length < 3 ? [red, red, red] : [red, parseNumber(values[1], where), parseNumber(values[2], where)]);
+				current.color = srgbToHex(values.length === 1 ? [red, red, red] : [red, parseNumber(values[1], where), parseNumber(values[2], where)]);
 				break;
 			}
 			case 'd':
@@ -346,7 +353,9 @@ function parseMaterials(text: string, materials: Map<string, Material>, model: M
 			case 'Tr':
 				// Usually the opposite of `d`, but some programs write the same number in both. `d` has only one meaning.
 				if (!hasOpacity) {
-					current.opacity = 1 - parseNumber(values.at(-1), where);
+					const transparency = parseNumber(values.at(-1), where);
+					// By its usual meaning, 1 would hide the part. Programs that write it mean that the part is opaque.
+					current.opacity = transparency < 1 ? 1 - transparency : 1;
 				}
 				break;
 			case 'map_Kd':

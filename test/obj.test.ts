@@ -175,13 +175,27 @@ test('file names with spaces are found and, if they are missing, listed as they 
 });
 
 test('d decides about transparency, and Tr only without it', async () => {
-	const opacities: [string, number | undefined][] = [['d 1.0\nTr 1.0', undefined], ['Tr 1.0\nd 1.0', undefined], ['d 0.25\nTr 0.75', 0.25], ['Tr 0.75', 0.25], ['Tr 0', undefined]];
+	const opacities: [string, number | undefined][] = [['d 1.0\nTr 1.0', undefined], ['Tr 1.0\nd 1.0', undefined], ['d 0.25\nTr 0.75', 0.25], ['Tr 0.75', 0.25], ['Tr 0', undefined], ['Tr 1.0', undefined]];
 	for (const [lines, opacity] of opacities) {
 		// The first material must not have an effect on the second.
 		const mtl = `newmtl first\nd 0.1\nnewmtl red\n${lines}\n`;
 		const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\n`, 'a.mtl': mtl });
 		assert.equal(model.bodies[0]?.opacity, opacity, lines);
 	}
+});
+
+test('parts that cannot be seen are reported', async () => {
+	const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\n`, 'a.mtl': 'newmtl red\nd 0\n' });
+	assert.equal(model.bodies[0]?.opacity, 0);
+	assert.deepEqual(model.warnings, ['Some parts are completely transparent and cannot be seen.']);
+});
+
+test('colours that do not exist are reported', async () => {
+	const used = `${SQUARE}usemtl red\nf 1 2 3\n`;
+	assert.deepEqual((await parse({ 'a.obj': `mtllib a.mtl\n${used}`, 'a.mtl': 'newmtl rad\nKd 1 0 0\n' })).warnings, ['Some parts use a colour that does not exist in the colour files.']);
+	// Without a colour file, it is just a name.
+	assert.deepEqual((await parse({ 'a.obj': used })).warnings, []);
+	assert.match((await parse({ 'a.obj': `mtllib a.mtl\n${used}`, 'a.mtl': 'newmtl red\nKd 1 0\n' })).warnings.join(), /Line 2: a number is missing/);
 });
 
 test('lines that are not understood are reported', async () => {

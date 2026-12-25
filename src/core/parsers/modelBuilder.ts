@@ -71,6 +71,9 @@ export class ModelBuilder {
 	addBody({ placement = IDENTITY, ...body }: NewBody): number {
 		const position = placePoint(placement, this.#offsets[body.shape] ?? [0, 0, 0]);
 		const { name, shape, color, opacity } = body;
+		if (opacity !== undefined && opacity <= 0) {
+			this.warn('Some parts are completely transparent and cannot be seen.');
+		}
 		return this.#bodies.push({
 			name,
 			shape,
