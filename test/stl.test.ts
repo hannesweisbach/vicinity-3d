@@ -59,6 +59,21 @@ test('coordinates far from zero keep their precision', async () => {
 	assert.ok(model.shapes[0]?.positions.every((value) => Math.abs(value) < 4));
 });
 
+test('text files keep the digits that 32 bits would lose', async () => {
+	const x = 4_500_000;
+	const model = await parse({ 'a.stl': `solid\n${triangle([x + 0.01, 0, 0], [x + 0.03, 0, 0], [x + 0.01, 0.04, 0])}endsolid` });
+	assertBounds(model, { min: [x + 0.01, 0, 0], max: [x + 0.03, 0.04, 0] }, 1e-8);
+});
+
+test('text files may leave out the lines around a solid', async () => {
+	const unfinished = await parse({ 'a.stl': `solid left\n${ONE}solid right\n${ONE}${ONE}endsolid right\n` });
+	assert.deepEqual(unfinished.bodies.map((body) => body.name), ['left', 'right']);
+	assert.equal(trianglesOf(unfinished), 3);
+	const outside = await parse({ 'a.stl': `solid left\n${ONE}endsolid left\n${ONE}${ONE}` });
+	assert.deepEqual(outside.bodies.map((body) => body.name), ['left', 'a']);
+	assert.equal(trianglesOf(outside), 3);
+});
+
 test('what is left out is reported', async () => {
 	const good = [0, 0, 0, 1, 0, 0, 0, 1, 0];
 	const damaged = await parse({ 'a.stl': binary('', [good, [0, 0, NaN, 1, 0, 0, 0, 1, 0]]) });
@@ -84,4 +99,9 @@ test('broken files name the problem', async () => {
 	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1,5 0 0')}endsolid` }, /Line 5: “1,5” is not a number/);
 	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1 0')}endsolid` }, /Line 5: a number is missing/);
 	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0\n', '')}endsolid` }, /three corners/);
+	const noEnd = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\n';
+	for (const rest of ['endsolid', 'solid b\nendsolid b']) {
+		await assertFails({ 'a.stl': `solid a\n${ONE}${noEnd}${rest}` }, /three corners/);
+	}
+	await assertFails({ 'a.stl': `solid a\n${ONE}endsolid a\n${noEnd}` }, /three corners/);
 });

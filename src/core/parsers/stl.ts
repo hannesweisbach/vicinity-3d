@@ -20,8 +20,8 @@ export async function parseStl({ name, bytes }: ParserInput): Promise<ModelDoc> 
 
 interface Solid {
 	name: string;
-	/** Three corners for each triangle. */
-	positions: Float32Array;
+	/** Three corners for each triangle. A text file can have more digits than 32 bits can hold. */
+	positions: Float32Array | Float64Array;
 }
 
 /** A binary file may start with `solid` too, so its size decides first. */
@@ -68,17 +68,32 @@ function readBinary(bytes: Uint8Array, model: ModelBuilder): Solid {
 
 function readText(text: string, model: ModelBuilder): Solid[] {
 	const solids: Solid[] = [];
-	let current: { name: string; positions: number[] } | undefined;
+	let current: { name: string; positions: number[]; isOpen: boolean } | undefined;
 	let unknownLines = 0;
+	let lastLine = 0;
+	const finish = () => {
+		if (current && current.positions.length % 9 !== 0) {
+			throw new ModelError(`Line ${lastLine}: this triangle does not have three corners.`);
+		}
+		if (current) {
+			solids.push({ name: current.name, positions: Float64Array.from(current.positions) });
+		}
+		current = undefined;
+	};
 	for (const { line, number } of linesOf(text)) {
+		lastLine = number;
 		const [keyword = '', ...words] = line.split(/\s+/);
 		switch (keyword.toLowerCase()) {
 			case 'solid':
-				current = { name: words.join(' '), positions: [] };
+				// Some programs do not write the line that ends the solid before.
+				finish();
+				current = { name: words.join(' '), positions: [], isOpen: true };
 				break;
 			case 'vertex':
+				// Triangles outside of a solid are shown as a part without a name.
+				current ??= { name: '', positions: [], isOpen: false };
 				for (let i = 0; i < 3; i++) {
-					current?.positions.push(parseNumber(words[i], `Line ${number}`));
+					current.positions.push(parseNumber(words[i], `Line ${number}`));
 				}
 				break;
 			case 'endfacet':
@@ -87,10 +102,7 @@ function readText(text: string, model: ModelBuilder): Solid[] {
 				}
 				break;
 			case 'endsolid':
-				if (current) {
-					solids.push({ name: current.name, positions: Float32Array.from(current.positions) });
-				}
-				current = undefined;
+				finish();
 				break;
 			case '':
 			case 'facet':
@@ -101,9 +113,10 @@ function readText(text: string, model: ModelBuilder): Solid[] {
 				unknownLines++;
 		}
 	}
-	if (current) {
+	if (current?.isOpen) {
 		throw new ModelError('The file is cut off: the line “endsolid” is missing.');
 	}
+	finish();
 	if (unknownLines > 0) {
 		model.warn(`${unknownLines} lines of the file were not understood and were ignored.`);
 	}
