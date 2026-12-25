@@ -61,6 +61,7 @@ npm run check       # types, tests, build
 npm run package     # check, production build, .vsix
 npm run dev         # the viewer in a plain browser page, without VS Code
 node --test test/formats.test.ts           # one test file
+node scripts/vscode-check.mjs pictures file.stl   # opens models in the real VS Code, takes pictures
 node scripts/make-fixtures.mjs             # recreate the test models
 node scripts/kernel-check.mjs file.step    # what the STEP kernel reads, with times
 ```
