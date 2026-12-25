@@ -1,7 +1,7 @@
 {
 	"name": "vicinity-3d",
 	"displayName": "Vicinity 3D",
-	"description": "View STEP, STL, OBJ, glTF and DXF files, and point at geometry to give instructions to coding agents.",
+	"description": "View STEP, STL, OBJ and DXF files, and point at geometry to give instructions to coding agents.",
 	"version": "0.0.1",
 	"publisher": "hannesweisbach",
 	"license": "MIT",
@@ -29,7 +29,6 @@
 		"step",
 		"stl",
 		"dxf",
-		"gltf",
 		"viewer",
 		"agent",
 		"mcp"
@@ -54,23 +53,10 @@
 						"filenamePattern": "*.obj"
 					},
 					{
-						"filenamePattern": "*.glb"
-					},
-					{
 						"filenamePattern": "*.dxf"
 					}
 				],
 				"priority": "default"
-			},
-			{
-				"viewType": "vicinity3d.viewerOptional",
-				"displayName": "Vicinity 3D",
-				"selector": [
-					{
-						"filenamePattern": "*.gltf"
-					}
-				],
-				"priority": "option"
 			}
 		],
 		"commands": [
@@ -116,8 +102,6 @@
 					"*.stp.notes.json",
 					"*.stl.notes.json",
 					"*.obj.notes.json",
-					"*.gltf.notes.json",
-					"*.glb.notes.json",
 					"*.dxf.notes.json"
 				],
 				"url": "./schemas/notes.schema.json"

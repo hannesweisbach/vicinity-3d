@@ -37,11 +37,6 @@ test('every command and setting in the manifest exists in code', async () => {
 	}
 });
 
-test('.gltf files keep opening as text', () => {
-	const editor = editors.find((e) => e.selector.some((s) => s.filenamePattern === '*.gltf'));
-	assert.equal(editor?.priority, 'option');
-});
-
 test('notes files of every model format are checked against the schema', async () => {
 	const [{ fileMatch, url }] = manifest.contributes.jsonValidation;
 	assert.deepEqual(fileMatch.toSorted(), MODEL_EXTENSIONS.map((e) => `*.${e}${NOTES_SUFFIX}`).toSorted());
