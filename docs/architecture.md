@@ -20,7 +20,9 @@ src/shared/     messages.ts (host ↔ webview, host ↔ MCP), notesFile.ts (form
 src/extension/  extension.ts, editorProvider.ts, modelHost.ts, bridge.ts, launcher.ts
 src/worker/     parse.ts (runs in the thread), client.ts (starts it)
 src/mcp/        server.ts
-webview/        scene, camera, picking, palettes, annotations, compare, section, tree
+webview/        viewer.ts (ties all together), orbitCamera.ts, modelScene.ts, guides.ts (grid, axes),
+                commands.ts (toolbar and keys), navigation.ts, viewCube.ts, dev/ (page without VS Code);
+                later picking, palettes, annotations, compare, section, tree
 schemas/        notes.schema.json
 test/           unit, webview and MCP tests, fixtures
 ```

@@ -87,3 +87,24 @@ what, why, and which packages it affects.
   would make Windows send the user's login there.
 - **`companions` also lists missing files** (a change to `model.ts`), because an exporter
   may write them after the model.
+
+## 2026-12-25: Renderer (package 06)
+
+- **An own camera instead of `OrbitControls`** of three.js. It switches between
+  perspective and parallel projection without a jump, has exact top and bottom views, zooms
+  towards the surface under the pointer and not through it, and can be tested without a
+  browser.
+- **Front, right and top depend on the up axis.** With Z up, the front looks along +Y, as
+  in CAD. With Y up, the front faces +Z, as glTF defines.
+- **A named view also shows the whole model.** Tools and the MCP interface can rely on it.
+- **Wireframe means the edges of the model.** Parts whose edges are not known show their
+  triangles.
+- **Axes start at zero,** or at the corner of the model if zero is more than two model sizes
+  away. The status line then says where they start. Inside the model they are faint.
+- **Numbers always have a decimal point,** also on a computer with other settings. They
+  match the source files, and "0,1, 0, 0" could not be read.
+- **Keys work without clicking into the viewer first,** except while the user types.
+- **The view cube is made of HTML buttons,** so tooltips and clicks need no extra code. The
+  Tab key skips it, because the toolbar has the same views.
+- **Browser tests run in installed browsers,** not in one that is downloaded. They need
+  version 128 or newer, like the bundle.
