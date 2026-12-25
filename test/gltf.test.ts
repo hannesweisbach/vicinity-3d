@@ -225,6 +225,80 @@ test('reads data of which only the differences are stored', async () => {
 	await assertFails(boxWith((json) => (change(json), (json.accessors[0].sparse.count = 4)), { bin }), /lies outside of its data/);
 });
 
+test('a distance of 0 between vertices means that they follow each other', async () => {
+	const model = await parse(boxWith((json) => (json.bufferViews[0].byteStride = 0)));
+	assertVolume(model, VOLUME);
+	assertBounds(model, { min: [0.1, 0, 0], max: [0.14, 0.01, 0.02] }, 1e-8);
+	for (const stride of [8, -12, 12.5]) {
+		await assertFails(boxWith((json) => (json.bufferViews[0].byteStride = stride)), /lies outside of its data/);
+	}
+});
+
+test('compressed parts are refused, and files with an uncompressed copy are shown', async () => {
+	const draco = 'KHR_draco_mesh_compression';
+	const compressed = (change: (json: any) => void, extension = draco) => boxWith((json) => {
+		json.extensionsUsed = [extension];
+		change(json);
+	});
+	for (const accessor of [0, 1]) {
+		await assertFails(compressed((json) => delete json.accessors[accessor].bufferView), /compressed with KHR_draco_mesh_compression, which is not supported/);
+		await assertFails(boxWith((json) => delete json.accessors[accessor].bufferView), /a part has no data/);
+	}
+	assertVolume(await parse(compressed((json) => (json.meshes[0].primitives[0].extensions = { [draco]: { bufferView: 1, attributes: { POSITION: 0 } } }))), VOLUME);
+	// meshopt describes the missing data as a buffer without a file. In a GLB file, only the first buffer may do that.
+	await assertFails(compressed((json) => json.buffers.unshift({ byteLength: 10 }) && json.buffers.push({ byteLength: 360 }) && json.bufferViews.forEach((view: any) => (view.buffer = 2)), 'EXT_meshopt_compression'), /compressed with EXT_meshopt_compression/);
+});
+
+test('normals with damaged or missing data are reported and do not hide the geometry', async () => {
+	const withNormals = (change: (json: any) => void) => boxWith((json) => {
+		json.buffers.push({ uri: 'normals.bin', byteLength: 288 });
+		json.bufferViews.push({ buffer: 1, byteLength: 288 });
+		json.accessors.push({ bufferView: 2, componentType: 5126, count: 24, type: 'VEC3' });
+		json.meshes[0].primitives[0].attributes.NORMAL = 2;
+		change(json);
+	});
+	const up = new Uint8Array(new Float32Array(Array.from({ length: 24 }, () => [0, 0, 1]).flat()).buffer);
+	const faults: ((json: any) => void)[] = [
+		(json) => (json.accessors[2].bufferView = 9),
+		(json) => delete json.accessors[2].bufferView,
+		(json) => (json.accessors[2].componentType = 99),
+		(json) => (json.accessors[2].byteOffset = 4),
+		(json) => (json.bufferViews[2].buffer = 9),
+		(json) => (json.bufferViews[2].byteLength = 1e9),
+		(json) => (json.buffers[1].byteLength = 1e9),
+		(json) => (json.accessors[2].sparse = { count: 1, indices: { bufferView: 9, componentType: 5121 }, values: { bufferView: 9 } }),
+	];
+	for (const change of faults) {
+		const model = await parse({ ...withNormals(change), 'normals.bin': up });
+		assertVolume(model, VOLUME);
+		assert.equal(model.shapes[0]?.normals, undefined);
+		assert.deepEqual(model.warnings, ['Some normals in this file are damaged. Those parts are shown without smooth shading.'], String(change));
+	}
+	// The viewer waits for the missing file.
+	const model = await parse(withNormals(() => {}));
+	assertVolume(model, VOLUME);
+	assert.deepEqual(model.companions, ['box.bin', 'normals.bin']);
+	assert.equal(model.warnings.length, 1);
+});
+
+test('damage in what is not drawn does not matter', async () => {
+	const faults: [warnings: RegExp, change: (json: any) => void][] = [
+		[/2 scenes/, (json) => json.scenes.push({ nodes: [9] })],
+		[/2 scenes/, (json) => json.scenes.push({ nodes: [json.nodes.push({ mesh: 9 }) - 1] })],
+		[/2 scenes/, (json) => json.scenes.push({ nodes: [json.nodes.push({ matrix: [1], children: [json.nodes.length] }) - 1] })],
+		[/2 scenes/, (json) => json.scenes.push({ nodes: [json.nodes.push({ mesh: json.meshes.push({ primitives: [{ attributes: { POSITION: 9 } }] }) - 1 }) - 1] })],
+		[/^$/, (json) => json.meshes.push({ primitives: null }, null)],
+		[/^$/, (json) => json.materials.push(null, { pbrMetallicRoughness: { baseColorFactor: 'red', baseColorTexture: { index: 9 } } })],
+		[/^Lines are not shown.$/, (json) => json.meshes[0].primitives.push({ mode: 1, attributes: { POSITION: 9, NORMAL: 9 }, indices: 9, material: 9 })],
+		[/^Points are not shown.$/, (json) => json.meshes[0].primitives.push({ mode: 0, attributes: { POSITION: json.accessors.push({ bufferView: 0, componentType: 5126, count: 1e9, type: 'VEC3' }) - 1 } })],
+	];
+	for (const [warnings, change] of faults) {
+		const model = await parse(boxWith(change));
+		assertVolume(model, VOLUME);
+		assert.match(model.warnings.join(' '), warnings, String(change));
+	}
+});
+
 test('wrong normals and colours are reported and do not hide the geometry', async () => {
 	const model = await parse(boxWith((json) => {
 		const [primitive] = json.meshes[0].primitives;
@@ -282,7 +356,8 @@ test('broken files name the problem', async () => {
 		[/damaged or too large/, (json) => (json.meshes = [{ name: 'Box' }])],
 		[/corner that does not exist/, (json) => (json.accessors[0].count = 3)],
 		[/mesh that does not exist/, (json) => (json.nodes[0].mesh = 7)],
-		[/mesh that does not exist/, (json) => json.nodes.push({ mesh: -1 })],
+		[/mesh that does not exist/, (json) => (json.nodes[0].mesh = -1)],
+		[/lies outside of its data/, (json) => (json.accessors[0].count = 2.5)],
 		[/data that does not exist/, (json) => (json.meshes[0].primitives[0].indices = 9)],
 		[/data that does not exist/, (json) => (json.meshes[0].primitives[0].attributes.POSITION = 9)],
 		[/data that does not exist/, (json) => (json.accessors[0].bufferView = 9)],
