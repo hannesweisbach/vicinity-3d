@@ -35,7 +35,8 @@ export function webviewHtml(page: WebviewPage): string {
 	<title>${escapeHtml(page.title)}</title>
 </head>
 <body>
-	<main id="app"><p id="status">Loading ${escapeHtml(page.title)} …</p></main>
+	<main id="app"></main>
+	<div class="notices"><p class="notice">Loading ${escapeHtml(page.title)} …</p></div>
 	<script type="module" nonce="${page.nonce}" src="${escapeHtml(page.scriptUri)}"></script>
 </body>
 </html>

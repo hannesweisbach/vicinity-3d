@@ -54,11 +54,17 @@ export class Viewer {
 	/** The page had no size yet when the model arrived. */
 	#needsFit = false;
 	#frame: number | undefined;
+	readonly #onDraw: () => void;
 	#anchor: { x: number; y: number; point: Vector3 } | undefined;
 
-	/** Fails if the computer cannot draw 3D graphics. */
-	constructor(element: HTMLElement) {
+	/**
+	 * Fails if the computer cannot draw 3D graphics.
+	 *
+	 * @param onDraw Is called after each picture of a model. `camera` and `options` can only have changed then.
+	 */
+	constructor(element: HTMLElement, onDraw: () => void = () => {}) {
 		this.element = element;
+		this.#onDraw = onDraw;
 		this.#canvas.tabIndex = 0;
 		this.#canvas.setAttribute('aria-label', '3D view. Arrow keys turn the model, plus and minus zoom.');
 		this.#status.className = 'viewer-status';
@@ -72,7 +78,10 @@ export class Viewer {
 		// In pixels of the screen, which also change when the window moves to another screen.
 		new ResizeObserver(() => this.#resize()).observe(this.#canvas, { box: 'device-pixel-content-box' });
 		// The graphics card can lose its memory, for example when the computer sleeps.
-		this.#canvas.addEventListener('webglcontextrestored', () => this.requestRender());
+		this.#canvas.addEventListener('webglcontextlost', () => {
+			this.#status.textContent = 'The graphics card has stopped. The picture comes back when it is available again.';
+		});
+		this.#canvas.addEventListener('webglcontextrestored', () => this.#changed());
 		this.#resize();
 	}
 
@@ -247,6 +256,9 @@ export class Viewer {
 		this.#renderer.render(this.#scene, camera);
 		this.#cube.update(this.#orbit);
 		this.#placeAxisLabels(camera);
+		if (this.#model) {
+			this.#onDraw();
+		}
 	}
 
 	/** Not in a hidden tab, or while the user has folded the viewer. There is no place in the picture then. */
