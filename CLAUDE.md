@@ -72,7 +72,8 @@ node scripts/kernel-check.mjs file.step    # what the STEP kernel reads, with ti
 - `src/core` and `src/shared` never import `vscode` or browser APIs. They also
   run in the parse worker and in the MCP server.
 - Tabs for indentation, single quotes, `#private` fields.
-- A failure is shown to the user with a reason. Nothing is dropped silently.
+- Tell the user what our code cannot read or leaves out, with a reason. For libraries,
+  pass on their errors and check for silent failures that we know of.
 - Test geometry has known dimensions; tests compare against those, not against
   earlier output.
 - The repository is public: no personal data, tokens or local paths. Commits use
