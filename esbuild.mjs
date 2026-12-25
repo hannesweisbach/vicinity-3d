@@ -1,12 +1,14 @@
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { isMain } from './scripts/is-main.mjs';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
 /** @type {esbuild.BuildOptions} */
 const common = {
+	absWorkingDir: import.meta.dirname,
 	bundle: true,
 	minify: production,
 	sourcemap: !production,
@@ -52,7 +54,9 @@ const targets = [
 	},
 ];
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
+	// Without this, starting the script in another folder would delete the `dist` there.
+	process.chdir(import.meta.dirname);
 	await rm('dist', { recursive: true, force: true });
 
 	// The STEP kernel stays a separate, replaceable file next to its licence texts.
