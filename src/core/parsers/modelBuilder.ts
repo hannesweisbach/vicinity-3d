@@ -21,6 +21,9 @@ export interface NewBody {
 	opacity?: number | undefined;
 }
 
+/** The largest number that 32 bits can hold. Beyond it, a coordinate would become infinite. */
+const LARGEST = 3.4028234663852886e38;
+
 /** A shape farther from zero than this many times its size is moved. See `Shape` in `model.ts`. */
 const MAX_OFFSET = 10;
 
@@ -101,13 +104,15 @@ export class ModelBuilder {
 
 /**
  * Removes vertices that no triangle uses, and triangles with coordinates that are not
- * numbers. This and the functions below run for millions of triangles, so they create no
+ * numbers or too large. This and the functions below run for millions of triangles, so they create no
  * objects in their loops.
  */
 function keepUsed({ positions, normals, indices }: RawMesh): RawMesh & { damaged: number } {
 	const vertexCount = positions.length / 3;
 	const isUsable = (vertex: number) =>
-		Number.isFinite((positions[vertex * 3] ?? NaN) + (positions[vertex * 3 + 1] ?? NaN) + (positions[vertex * 3 + 2] ?? NaN));
+		Math.abs(positions[vertex * 3] as number) <= LARGEST &&
+		Math.abs(positions[vertex * 3 + 1] as number) <= LARGEST &&
+		Math.abs(positions[vertex * 3 + 2] as number) <= LARGEST;
 	const triangles = new Uint32Array(indices.length - (indices.length % 3));
 	const newNumber = new Int32Array(vertexCount).fill(-1);
 	const used = new Uint32Array(vertexCount);

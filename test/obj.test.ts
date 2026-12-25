@@ -74,6 +74,13 @@ test('large coordinates keep the digits that 32 bits would lose', async () => {
 	assertBounds(model, { min: [4500000.01, 5600000, 0], max: [4500000.03, 5600000.04, 0] }, 1e-8);
 });
 
+test('coordinates beyond 32 bits are left out and reported', async () => {
+	const model = await parse({ 'a.obj': `${SQUARE}v 1e39 0 0\nf 1 2 3\nf 1 2 5\n` });
+	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
+	assert.deepEqual(model.warnings, ['1 triangles with invalid coordinates are not shown.']);
+	await assertFails({ 'a.obj': `${SQUARE}v 0 0 -1e200\nf 1 2 5\n` }, /no triangles/);
+});
+
 test('long lines may be continued, and what is left out is reported', async () => {
 	const model = await parse({ 'a.obj': `mtllib gone.mtl\n${SQUARE}f 1 2 \\\n3 4\nl 1 2\nl 2 3\np 1\n` });
 	assert.equal(trianglesOf(model), 2);
