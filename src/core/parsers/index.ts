@@ -21,8 +21,15 @@ export async function parseModel(format: ModelFormat, input: ParserInput): Promi
 	if (input.bytes.length === 0) {
 		throw new ModelError('The file is empty.');
 	}
+	// A file may name another one many times.
+	const files = new Map<string, Promise<Uint8Array | undefined>>();
+	const readCompanion = (path: string) => {
+		const content = files.get(path) ?? input.readCompanion(path);
+		files.set(path, content);
+		return content;
+	};
 	try {
-		return await parse(input);
+		return await parse({ ...input, readCompanion });
 	} catch (error) {
 		if (error instanceof ModelError) {
 			throw error;

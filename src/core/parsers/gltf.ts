@@ -11,6 +11,15 @@ import { ModelBuilder } from './modelBuilder.ts';
 /** Extensions that a file may require although they are not supported here: they only change the look. */
 const HARMLESS_EXTENSIONS = /^(KHR_materials_|KHR_texture_|EXT_texture_|MSFT_texture_|KHR_lights_|KHR_mesh_quantization$|KHR_animation_)/;
 
+/**
+ * A small file can describe far more than it contains, for example many copies of one part.
+ * More than this would block the viewer for minutes or fill the memory.
+ */
+const MOST = { bodies: 200_000, triangles: 20_000_000, corners: 60_000_000 };
+
+/** The most corners in a part that only lists the ones that are not at zero. */
+const MOST_AT_ZERO = 1_000_000;
+
 /** Triangles with one material. The numbers point to the lists of the file. */
 interface Part {
 	position: number;
@@ -36,6 +45,7 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 			parts.set(mesh, (meshes[mesh] as GLTF.IMesh).primitives.flatMap((primitive) => partOf(primitive, json, model)));
 		}
 	}
+	checkSize(json, shown, parts);
 	const data = await readData(json, binary, [...parts.values()].flat(), input, model);
 	const paints = new Map<number, { name: string; color?: string; opacity?: number }>();
 	const paintOfPart = ({ material }: Part) => {
@@ -68,7 +78,7 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 				shapes.set(part, known);
 				const key = position.scaling ? keyOf(position.scaling) : '';
 				if (!known.has(key)) {
-					const raw = meshOf(part, data);
+					const raw = meshOf(part, data, model);
 					known.set(key, model.addMesh(position.scaling ? scaled(raw, position.scaling) : raw));
 				}
 				const shape = known.get(key);
@@ -219,6 +229,29 @@ function partOf({ attributes, indices, material, mode = 4, targets }: GLTF.IMesh
 	return [{ position, normal: hasNormals ? normal : undefined, indices, material, mode }];
 }
 
+function checkSize({ accessors = [] }: GLTF.IGLTF, shown: GLTF.INode[], parts: Map<number, Part[]>): void {
+	const countOf = (accessor: number) => entryOf(accessors, accessor).count;
+	const sizes = new Map([...parts].map(([mesh, list]) => {
+		const size = { bodies: list.length, triangles: 0, corners: 0 };
+		for (const { position, indices, mode } of list) {
+			const count = countOf(indices ?? position);
+			size.triangles += mode === 4 ? count / 3 : count;
+			size.corners += Math.max(count, countOf(position));
+		}
+		return [mesh, size];
+	}));
+	const total = { bodies: 0, triangles: 0, corners: 0 };
+	for (const { mesh } of shown) {
+		const size = sizes.get(mesh ?? -1);
+		total.bodies += size?.bodies ?? 0;
+		total.triangles += size?.triangles ?? 0;
+		total.corners += size?.corners ?? 0;
+	}
+	if (total.bodies > MOST.bodies || total.triangles > MOST.triangles || total.corners > MOST.corners) {
+		throw new ModelError(`The model is too large: it has ${total.bodies} parts with ${Math.round(total.triangles / 1e6)} million triangles. At most ${MOST.bodies} parts with ${MOST.triangles / 1e6} million triangles can be shown.`);
+	}
+}
+
 const DAMAGED_NORMALS = 'Some normals in this file are damaged. Those parts are shown without smooth shading.';
 
 /** Decodes the data of all parts. Damaged normals are left out, everything else is needed. */
@@ -230,6 +263,7 @@ async function readData(json: GLTF.IGLTF, binary: Uint8Array | undefined, parts:
 			contents.set(buffer, content);
 			await content;
 		}
+		await checkSparse(accessor, json, contents);
 	};
 	const usable = new Set(parts.flatMap(({ position, indices }) => (indices === undefined ? [position] : [position, indices])));
 	for (const accessor of usable) {
@@ -330,6 +364,9 @@ function buffersOf(accessor: number, json: GLTF.IGLTF): number[] {
 		// By the standard, all numbers are 0 then. A part like that cannot be seen, and it usually is compressed.
 		throw withoutData(json);
 	}
+	if (bufferView === undefined && !(Number.isInteger(count) && count >= 0 && count <= MOST_AT_ZERO)) {
+		throw new ModelError(`The file is damaged: it describes a part with ${count} corners, but contains data for only ${sparse?.count} of them.`);
+	}
 	return [
 		...(bufferView === undefined ? [] : [check(bufferView, byteOffset, count, bytes)]),
 		...(sparse
@@ -339,6 +376,30 @@ function buffersOf(accessor: number, json: GLTF.IGLTF): number[] {
 				]
 			: []),
 	];
+}
+
+/** Data of which only the differences are stored. The library ignores wrong places, and the corner would stay where it is. */
+async function checkSparse(accessor: number, json: GLTF.IGLTF, contents: Map<number, Promise<Uint8Array>>): Promise<void> {
+	const { sparse, count } = entryOf(json.accessors, accessor);
+	if (!sparse) {
+		return;
+	}
+	const { bufferView, byteOffset = 0, componentType } = sparse.indices;
+	const view = entryOf(json.bufferViews, bufferView);
+	const bytes = (await contents.get(view.buffer)) as Uint8Array;
+	const size = COMPONENT_BYTES.get(componentType) as number;
+	const places = new Set<number>();
+	for (let i = 0; i < sparse.count; i++) {
+		const start = (view.byteOffset ?? 0) + byteOffset + i * (view.byteStride || size);
+		const place = bytes.subarray(start, start + size).reduce((sum, byte, k) => sum + byte * 256 ** k, 0);
+		if (place >= count) {
+			throw new ModelError('The file is damaged: it changes a corner that does not exist.');
+		}
+		places.add(place);
+	}
+	if (places.size < sparse.count) {
+		throw new ModelError('The file is damaged: it changes the same corner twice.');
+	}
 }
 
 function entryOf<T>(list: T[] | undefined, index: number): T {
@@ -414,11 +475,14 @@ function colorOf(material: GLTF.IMaterial, model: ModelBuilder): { color?: strin
 	return { color: linearToHex([red, green, blue]), ...(material.alphaMode === 'BLEND' && { opacity: alpha }) };
 }
 
-function meshOf({ position, normal, indices, mode }: Part, data: Map<number, Accessor>): RawMesh {
+function meshOf({ position, normal, indices, mode }: Part, data: Map<number, Accessor>, model: ModelBuilder): RawMesh {
 	const points = data.get(position) as Accessor;
 	const directions = normal === undefined ? undefined : data.get(normal);
 	const list = indices === undefined ? undefined : data.get(indices)?.getArray();
 	const order = list ? Uint32Array.from(list) : new Uint32Array(points.getCount()).map((_, i) => i);
+	if (mode === 4 ? order.length % 3 !== 0 : order.length < 3) {
+		model.warn('A part of the file ends in the middle of a triangle.');
+	}
 	return {
 		positions: valuesOf(points),
 		normals: directions && valuesOf(directions),

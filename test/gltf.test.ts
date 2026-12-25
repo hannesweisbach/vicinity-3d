@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelDoc } from '../src/core/model.ts';
+import { parseModel } from '../src/core/parsers/index.ts';
 import { areaOf, assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
 
 const glb = await fixture('box.glb');
@@ -223,6 +224,40 @@ test('reads data of which only the differences are stored', async () => {
 	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
 	assert.equal(trianglesOf(model), 2);
 	await assertFails(boxWith((json) => (change(json), (json.accessors[0].sparse.count = 4)), { bin }), /lies outside of its data/);
+	await assertFails(boxWith(change, { bin: bin.with(5, 4) }), /a corner that does not exist/);
+	await assertFails(boxWith(change, { bin: bin.with(5, 1) }), /the same corner twice/);
+	for (const [count, message] of [[1e9, /too large/], [40_000_000, /too large/], [2_000_000, /2000000 corners, but contains data for only 3/], [3.5, /3.5 corners/], [-1, /-1 corners/]] as const) {
+		await assertFails(boxWith((json) => (change(json), (json.accessors[0].count = count)), { bin }), message);
+	}
+});
+
+test('a small file cannot describe a model of any size', async () => {
+	const copies = (count: number, change: (json: any) => void = () => {}) => boxWith((json) => {
+		json.nodes = Array.from({ length: count }, (_, i) => ({ mesh: 0, scale: [1, 1, 1 + i / count] }));
+		json.scenes[0].nodes = json.nodes.map((_: unknown, i: number) => i);
+		change(json);
+	});
+	assert.equal((await parse(copies(1000))).bodies.length, 1000);
+	await assertFails(copies(200_001), /too large: it has 200001 parts/);
+	const groups = (json: any) => (json.meshes[0].primitives = Array.from({ length: 5000 }, () => json.meshes[0].primitives[0]));
+	await assertFails(copies(5000, groups), /too large: it has 25000000 parts with 300 million triangles/);
+});
+
+test('a file that is named many times is read once', async () => {
+	const { 'box.gltf': text } = boxWith((json) => {
+		json.buffers.push({ ...json.buffers[0] });
+		json.bufferViews[1].buffer = 1;
+	});
+	let reads = 0;
+	const model = await parseModel('gltf', { name: 'a', bytes: new TextEncoder().encode(text as string), readCompanion: async () => (reads++, buffer) });
+	assertVolume(model, VOLUME);
+	assert.equal(reads, 1);
+});
+
+test('a list that ends in the middle of a triangle is reported', async () => {
+	const model = await parse(boxWith((json) => (json.accessors[1].count = 35)));
+	assert.equal(trianglesOf(model), 11);
+	assert.deepEqual(model.warnings, ['A part of the file ends in the middle of a triangle.']);
 });
 
 test('a distance of 0 between vertices means that they follow each other', async () => {
