@@ -73,6 +73,42 @@
 				"priority": "option"
 			}
 		],
+		"commands": [
+			{
+				"command": "vicinity3d.reload",
+				"title": "Reload Model",
+				"category": "Vicinity 3D",
+				"icon": "$(refresh)"
+			}
+		],
+		"menus": {
+			"editor/title": [
+				{
+					"command": "vicinity3d.reload",
+					"when": "activeCustomEditorId =~ /^vicinity3d\\./",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "vicinity3d.reload",
+					"when": "activeCustomEditorId =~ /^vicinity3d\\./"
+				}
+			]
+		},
+		"configuration": {
+			"title": "Vicinity 3D",
+			"properties": {
+				"vicinity3d.reloadDelay": {
+					"type": "integer",
+					"default": 300,
+					"minimum": 0,
+					"maximum": 60000,
+					"scope": "resource",
+					"markdownDescription": "How long a model file must stay unchanged before it is loaded again, in milliseconds. Choose a larger value if your program writes files in several slow steps."
+				}
+			}
+		},
 		"jsonValidation": [
 			{
 				"fileMatch": [
