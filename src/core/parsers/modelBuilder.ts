@@ -44,20 +44,20 @@ export class ModelBuilder {
 
 	/** Returns the number of the new shape, or undefined if the mesh has no usable triangle. */
 	addMesh(mesh: RawMesh): number | undefined {
-		const { positions, normals, indices, damaged } = keepUsed(mesh);
-		this.#damagedTriangles += damaged;
-		if (indices.length === 0) {
+		const used = keepUsed(mesh);
+		this.#damagedTriangles += used.damaged;
+		if (used.indices.length === 0) {
 			return undefined;
 		}
-		const offset = offsetOf(positions);
-		const directions = normals && usableNormals(positions, normals, indices);
-		if (normals && !directions) {
-			this.warn('Some normals in this file contradict their triangles. The part is shown without smooth shading.');
+		const offset = offsetOf(used.positions);
+		const { positions, normals, indices, hasDamage } = withUsableNormals({ ...used, positions: moved(used.positions, offset) });
+		if (hasDamage) {
+			this.warn('Some normals in this file are damaged or contradict their triangles. Those places are shown without smooth shading.');
 		}
 		this.#offsets.push(offset);
 		return this.#shapes.push({
-			positions: moved(positions, offset),
-			...(directions && { normals: directions }),
+			positions,
+			...(normals && { normals }),
 			indices,
 			linePositions: new Float32Array(),
 			faces: [],
@@ -107,7 +107,7 @@ export class ModelBuilder {
  * numbers or too large. This and the functions below run for millions of triangles, so they create no
  * objects in their loops.
  */
-function keepUsed({ positions, normals, indices }: RawMesh): RawMesh & { damaged: number } {
+function keepUsed<P extends RawMesh['positions']>({ positions, normals, indices }: RawMesh & { positions: P }): RawMesh & { positions: P; damaged: number } {
 	const vertexCount = positions.length / 3;
 	const isUsable = (vertex: number) =>
 		Math.abs(positions[vertex * 3] as number) <= LARGEST &&
@@ -143,7 +143,7 @@ function keepUsed({ positions, normals, indices }: RawMesh): RawMesh & { damaged
 	};
 	const size = usedCount * 3;
 	return {
-		positions: positions instanceof Float64Array ? pick(positions, new Float64Array(size)) : pick(positions, new Float32Array(size)),
+		positions: pick(positions, (positions instanceof Float64Array ? new Float64Array(size) : new Float32Array(size)) as P),
 		normals: normals && pick(normals, new Float32Array(size)),
 		indices: length === triangles.length ? triangles : triangles.slice(0, length),
 		damaged: (triangles.length - length) / 3,
@@ -194,32 +194,99 @@ function boundsOf(shapes: Shape[], bodies: Omit<Body, 'first'>[]): Bounds {
 	return { min: side(Math.min, 'min'), max: side(Math.max, 'max') };
 }
 
-/** Gives the normals length 1. Undefined if one has no direction or points to the back of its triangle. */
-function usableNormals(positions: ArrayLike<number>, normals: Float32Array, indices: Uint32Array): Float32Array | undefined {
-	const result = new Float32Array(normals.length);
+/** Triangles with bad normals that cover less of the surface than this are too small to be seen. */
+const VISIBLE_SHARE = 1e-3;
+
+/**
+ * Gives the normals length 1. A triangle with a normal that is unusable or points to its back
+ * gets three vertices of its own and is shaded flat, so that one bad place does not spoil the
+ * whole part. Very thin triangles are often such places, because rounding turns them around.
+ * If most of the surface is affected, the normals are of no use and are left out.
+ */
+function withUsableNormals({ positions, normals, indices }: RawMesh & { positions: Float32Array }): {
+	positions: Float32Array;
+	normals?: Float32Array;
+	indices: Uint32Array;
+	hasDamage: boolean;
+} {
+	if (!normals) {
+		return { positions, indices, hasDamage: false };
+	}
+	const directions = new Float32Array(normals.length);
+	const isUnusable = new Uint8Array(normals.length / 3);
 	for (let i = 0; i < normals.length; i += 3) {
-		const length = Math.hypot(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0);
-		if (!(length > 0 && Number.isFinite(length))) {
-			return undefined;
-		}
-		for (let axis = 0; axis < 3; axis++) {
-			result[i + axis] = (normals[i + axis] ?? 0) / length;
+		const length = Math.hypot(normals[i] as number, normals[i + 1] as number, normals[i + 2] as number);
+		if (length > 0 && length < Infinity) {
+			for (let axis = 0; axis < 3; axis++) {
+				directions[i + axis] = (normals[i + axis] as number) / length;
+			}
+		} else {
+			isUnusable[i / 3] = 1;
 		}
 	}
-	const at = (array: ArrayLike<number>, vertex: number, axis: number) => array[vertex * 3 + axis] as number;
-	for (let i = 0; i < indices.length; i += 3) {
+
+	const at = (array: Float32Array, vertex: number, axis: number) => array[vertex * 3 + axis] as number;
+	const front = new Float64Array(3);
+	/** Sets `front` to the outward direction of a triangle. Its length is twice the area. */
+	const measure = (i: number) => {
 		const [a, b, c] = [indices[i] as number, indices[i + 1] as number, indices[i + 2] as number];
-		let agreement = 0;
 		for (let axis = 0; axis < 3; axis++) {
 			const [next, last] = [(axis + 1) % 3, (axis + 2) % 3];
-			const front =
+			front[axis] =
 				(at(positions, b, next) - at(positions, a, next)) * (at(positions, c, last) - at(positions, a, last)) -
 				(at(positions, b, last) - at(positions, a, last)) * (at(positions, c, next) - at(positions, a, next));
-			agreement += front * (at(result, a, axis) + at(result, b, axis) + at(result, c, axis));
 		}
-		if (agreement < 0) {
-			return undefined;
+		return Math.hypot(front[0] as number, front[1] as number, front[2] as number);
+	};
+	const isBad = new Uint8Array(indices.length / 3);
+	let badCount = 0;
+	let badArea = 0;
+	let area = 0;
+	let hasUnusable = false;
+	for (let i = 0; i < indices.length; i += 3) {
+		const [a, b, c] = [indices[i] as number, indices[i + 1] as number, indices[i + 2] as number];
+		const size = measure(i);
+		let agreement = 0;
+		for (let axis = 0; axis < 3; axis++) {
+			agreement += (front[axis] as number) * (at(directions, a, axis) + at(directions, b, axis) + at(directions, c, axis));
+		}
+		const isIncomplete = isUnusable[a] === 1 || isUnusable[b] === 1 || isUnusable[c] === 1;
+		hasUnusable ||= isIncomplete;
+		area += size;
+		if (isIncomplete || agreement < 0) {
+			isBad[i / 3] = 1;
+			badCount++;
+			badArea += size;
 		}
 	}
-	return result;
+	if (badCount === 0) {
+		return { positions, normals: directions, indices, hasDamage: false };
+	}
+	if (badArea > area / 2 || badCount === isBad.length) {
+		return { positions, indices, hasDamage: true };
+	}
+
+	const result = {
+		positions: new Float32Array(positions.length + badCount * 9),
+		normals: new Float32Array(positions.length + badCount * 9),
+		indices: indices.slice(),
+	};
+	result.positions.set(positions);
+	result.normals.set(directions);
+	let vertex = positions.length / 3;
+	for (let i = 0; i < indices.length; i += 3) {
+		if (isBad[i / 3] === 0) {
+			continue;
+		}
+		const size = measure(i);
+		for (let corner = i; corner < i + 3; corner++) {
+			for (let axis = 0; axis < 3; axis++) {
+				result.positions[vertex * 3 + axis] = at(positions, indices[corner] as number, axis);
+				// A triangle without an area has no direction and cannot be seen. Any will do.
+				result.normals[vertex * 3 + axis] = size > 0 ? (front[axis] as number) / size : axis === 2 ? 1 : 0;
+			}
+			result.indices[corner] = vertex++;
+		}
+	}
+	return { ...keepUsed(result), hasDamage: hasUnusable || badArea > area * VISIBLE_SHARE };
 }
