@@ -23,9 +23,18 @@ export function baseName(name: string): string {
 	return name.replace(/\.[^.]*$/, '') || name;
 }
 
+/**
+ * Text is UTF-8, or else Windows-1252, which older programs in western Europe and America
+ * write. Without that, names such as “Grün” and “Grän” would become the same.
+ */
 export function decodeText(bytes: Uint8Array): string {
 	try {
-		return new TextDecoder().decode(bytes);
+		return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+	} catch {
+		// Not UTF-8, or too large for a text.
+	}
+	try {
+		return new TextDecoder('windows-1252').decode(bytes);
 	} catch {
 		throw new ModelError('This text file is too large. Export the model in a binary format, for example binary STL or GLB.');
 	}

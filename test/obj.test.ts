@@ -74,6 +74,18 @@ test('large coordinates keep the digits that 32 bits would lose', async () => {
 	assertBounds(model, { min: [4500000.01, 5600000, 0], max: [4500000.03, 5600000.04, 0] }, 1e-8);
 });
 
+test('names in the encoding of older Windows programs stay different', async () => {
+	// ü and ä in Windows-1252. “€” is different from Latin-1, which is otherwise the same.
+	const bytes = (text: string) => Uint8Array.from(text, (letter) => (letter === '€' ? 0x80 : letter.charCodeAt(0)));
+	const obj = `mtllib a.mtl\n${SQUARE}o Grün\nusemtl Grün\nf 1 2 3\no Grän €\nusemtl Grän\nf 1 3 4\n`;
+	const mtl = 'newmtl Grün\nKd 0 1 0\nnewmtl Grän\nKd 1 0 0\n';
+	const encoder = new TextEncoder();
+	for (const files of [{ 'a.obj': bytes(obj), 'a.mtl': bytes(mtl) }, { 'a.obj': encoder.encode(obj), 'a.mtl': bytes(mtl) }]) {
+		const model = await parse(files);
+		assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['Grün', '#00ff00'], ['Grän €', '#ff0000']]);
+	}
+});
+
 test('coordinates beyond 32 bits are left out and reported', async () => {
 	const model = await parse({ 'a.obj': `${SQUARE}v 1e39 0 0\nf 1 2 3\nf 1 2 5\n` });
 	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
