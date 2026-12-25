@@ -128,7 +128,7 @@ function checkSupport(json: GLTF.IGLTF, model: ModelBuilder): void {
 	}
 	const primitives = (json.meshes ?? []).flatMap((mesh) => mesh.primitives);
 	const warnings: [boolean, string][] = [
-		[(json.materials ?? []).some((material) => material.pbrMetallicRoughness?.baseColorTexture), 'Textures are not shown.'],
+		[(json.materials ?? []).some((material) => paintOf(material).hasTexture), 'Textures are not shown.'],
 		[primitives.some((primitive) => 'COLOR_0' in primitive.attributes), 'Colours of single vertices are not shown.'],
 		[(json.skins ?? []).length > 0 || primitives.some((primitive) => primitive.targets), 'The model can change its shape. It is shown in its basic shape.'],
 		[(json.animations ?? []).length > 0, 'Animations are not played.'],
@@ -307,13 +307,22 @@ function geometryOnly(json: GLTF.IGLTF, model: ModelBuilder): GLTF.IGLTF {
 	} as GLTF.IGLTF;
 }
 
-function colorOf({ alphaMode, pbrMetallicRoughness }: GLTF.IMaterial): { color?: string; opacity?: number } {
-	const { baseColorFactor, baseColorTexture } = pbrMetallicRoughness ?? {};
-	if (!baseColorFactor && baseColorTexture) {
+/** The colour, and whether there is a picture instead or on top of it. */
+function paintOf({ pbrMetallicRoughness, extensions }: GLTF.IMaterial): { factor: number[] | undefined; hasTexture: boolean } {
+	// An older way to describe materials. If it is there, it replaces the usual one.
+	const older = extensions?.['KHR_materials_pbrSpecularGlossiness'] as { diffuseFactor?: number[]; diffuseTexture?: object } | undefined;
+	return older
+		? { factor: older.diffuseFactor, hasTexture: older.diffuseTexture !== undefined }
+		: { factor: pbrMetallicRoughness?.baseColorFactor, hasTexture: pbrMetallicRoughness?.baseColorTexture !== undefined };
+}
+
+function colorOf(material: GLTF.IMaterial): { color?: string; opacity?: number } {
+	const { factor, hasTexture } = paintOf(material);
+	if (!factor && hasTexture) {
 		return {};
 	}
-	const [red = 1, green = 1, blue = 1, alpha = 1] = baseColorFactor ?? [];
-	return { color: linearToHex([red, green, blue]), ...(alphaMode === 'BLEND' && { opacity: alpha }) };
+	const [red = 1, green = 1, blue = 1, alpha = 1] = factor ?? [];
+	return { color: linearToHex([red, green, blue]), ...(material.alphaMode === 'BLEND' && { opacity: alpha }) };
 }
 
 function meshOf(primitive: Primitive, model: ModelBuilder): RawMesh | undefined {

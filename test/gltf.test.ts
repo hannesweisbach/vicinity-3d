@@ -170,6 +170,18 @@ test('materials become bodies, and transparency needs the blend mode', async () 
 	assert.deepEqual(model.warnings, ['Textures are not shown.']);
 });
 
+test('reads the colours of specular-glossiness materials', async () => {
+	const older = (values: object) => ({ pbrMetallicRoughness: { baseColorFactor: [0, 0, 1, 1] }, extensions: { KHR_materials_pbrSpecularGlossiness: values } });
+	const model = await parse(boxWith((json) => {
+		const [primitive] = json.meshes[0].primitives;
+		json.extensionsRequired = ['KHR_materials_pbrSpecularGlossiness'];
+		json.materials = [older({ diffuseFactor: [1, 0, 0, 1] }), { ...older({ diffuseFactor: [0, 1, 0, 0.25] }), alphaMode: 'BLEND' }, older({ diffuseTexture: { index: 0 } }), older({})];
+		json.meshes[0].primitives = [0, 1, 2, 3].map((material) => ({ ...primitive, material }));
+	}));
+	assert.deepEqual(model.bodies.map(({ color, opacity }) => [color, opacity]), [['#ff0000', undefined], ['#00ff00', 0.25], [undefined, undefined], ['#ffffff', undefined]]);
+	assert.deepEqual(model.warnings, ['Textures are not shown.']);
+});
+
 test('data that only an animation needs may be missing or damaged', async () => {
 	const model = await parse(boxWith((json) => {
 		json.buffers.unshift({ uri: 'gone.bin', byteLength: 99 });
