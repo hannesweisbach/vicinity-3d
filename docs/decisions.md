@@ -76,7 +76,8 @@ what, why, and which packages it affects.
 - **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
   coordinate gives a wrong model. Without colours and normals the geometry is complete, so
   they only cause a warning. The same applies to wrong references, for example to a normal
-  that does not exist. A wrong line in a `.mtl` file only affects its own colour.
+  that does not exist. A wrong line in a `.mtl` file only affects its own colour. A facet
+  in a text STL needs exactly three corners, otherwise the file fails too.
 - **In glTF files, only damage in the shown scene matters.** Other scenes, lines, points and
   animations are not drawn, so their data is not read.
 - **Triangles that contradict their normals are shaded flat,** and only those. The order of
@@ -89,8 +90,11 @@ what, why, and which packages it affects.
   material is tried first, then the text before the `#`. Names of parts are not shortened.
   All names keep their spaces, also double ones, because file names can contain them.
 - **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its
-  meaning.
+  meaning. Usually it is the opposite of `d`, but some programs write `Tr 1` for opaque
+  parts. A `Tr` of 1 is therefore read as opaque, and all other values as usual.
 - **Text that is not UTF-8 is read as Windows-1252.**
+- **Text STL is read word by word,** because the format allows any line breaks. Only the
+  name of a solid ends with its line.
 - **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
   Without an error, it cuts missing data short, ignores wrong references, and reads the same
   vertex again and again if a file gives 0 as the distance between them. Positions are
@@ -102,6 +106,11 @@ what, why, and which packages it affects.
   contain an uncompressed copy, and others do not say that they need a decoder. By the
   standard, a part without data has all its corners at zero. It is refused, because nobody
   could see it.
+- **glTF models have a maximum size:** 20 million triangles, 60 million corners and 200,000
+  parts, with every copy counted. A small file can describe any number of copies, and without a
+  limit it would block the worker for minutes. Other formats cannot describe more than they
+  contain. A model just below the limit takes about 13 s and 1 GB. A part that only lists
+  the corners that are not at zero may have at most one million.
 - **`earcut` is a new library,** for OBJ faces that are not convex.
 - **A model may only name other files by relative paths.** An absolute path to a server
   would make Windows send the user's login there.
