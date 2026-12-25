@@ -66,59 +66,117 @@ function readBinary(bytes: Uint8Array, model: ModelBuilder): Solid {
 	return { name: '', positions };
 }
 
+const KEYWORDS = new Set(['solid', 'facet', 'normal', 'outer', 'loop', 'vertex', 'endloop', 'endfacet', 'endsolid']);
+
+/** Goes word by word, because only the name of a solid needs a line of its own. */
 function readText(text: string, model: ModelBuilder): Solid[] {
 	const solids: Solid[] = [];
 	let current: { name: string; positions: number[]; isOpen: boolean } | undefined;
-	let unknownLines = 0;
-	let lastLine = 0;
-	const finish = () => {
-		if (current && current.positions.length % 9 !== 0) {
-			throw new ModelError(`Line ${lastLine}: this triangle does not have three corners.`);
+	/** Undefined between two facets. */
+	let corners: number | undefined;
+	/** How many coordinates of the last corner are still to come. */
+	let missing = 0;
+	let cornerLine = 0;
+	/** How many of the next words can belong to a normal. The order of the corners says the same. */
+	let normalWords = 0;
+	const unknown = { count: 0, first: 0, last: 0 };
+	let line = 0;
+	const finishFacet = () => {
+		if (missing > 0) {
+			throw new ModelError(`Line ${cornerLine}: a number is missing.`);
 		}
+		if (corners !== undefined && corners !== 3) {
+			throw new ModelError(`Line ${line}: this facet has ${corners} instead of three corners.`);
+		}
+		corners = undefined;
+	};
+	const finishSolid = () => {
+		finishFacet();
 		if (current) {
 			solids.push({ name: current.name, positions: Float64Array.from(current.positions) });
 		}
 		current = undefined;
 	};
-	for (const { line, number } of linesOf(text)) {
-		lastLine = number;
-		const [keyword = '', ...words] = line.split(/\s+/);
-		switch (keyword.toLowerCase()) {
-			case 'solid':
-				// Some programs do not write the line that ends the solid before.
-				finish();
-				current = { name: words.join(' '), positions: [], isOpen: true };
-				break;
-			case 'vertex':
-				// Triangles outside of a solid are shown as a part without a name.
-				current ??= { name: '', positions: [], isOpen: false };
-				for (let i = 0; i < 3; i++) {
-					current.positions.push(parseNumber(words[i], `Line ${number}`));
+	for (const { line: content, number } of linesOf(text)) {
+		line = number;
+		const words = content.split(/\s+/);
+		for (let i = 0; i < words.length; i++) {
+			const word = words[i] as string;
+			if (missing > 0 && word) {
+				if (KEYWORDS.has(word.toLowerCase())) {
+					throw new ModelError(`Line ${cornerLine}: a number is missing.`);
 				}
-				break;
-			case 'endfacet':
-				if (current && current.positions.length % 9 !== 0) {
-					throw new ModelError(`Line ${number}: this triangle does not have three corners.`);
+				current?.positions.push(parseNumber(word, `Line ${number}`));
+				missing--;
+				continue;
+			}
+			switch (word.toLowerCase()) {
+				case 'solid': {
+					// Some programs do not write the line that ends the solid before.
+					finishSolid();
+					const end = facetIn(words, i) ?? words.length;
+					current = { name: words.slice(i + 1, end).join(' '), positions: [], isOpen: true };
+					i = end - 1;
+					break;
 				}
-				break;
-			case 'endsolid':
-				finish();
-				break;
-			case '':
-			case 'facet':
-			case 'outer':
-			case 'endloop':
-				break;
-			default:
-				unknownLines++;
+				case 'endsolid': {
+					finishSolid();
+					// The name follows again. Behind it, the next solid can only be recognised by its first facet.
+					const facet = facetIn(words, i);
+					const next = words.slice(i + 1, facet).findLastIndex((other) => other.toLowerCase() === 'solid');
+					i = facet === undefined ? words.length : next === -1 ? facet - 1 : i + next;
+					break;
+				}
+				case 'facet':
+					finishFacet();
+					corners = 0;
+					break;
+				case 'normal':
+					normalWords = 3;
+					break;
+				case 'vertex':
+					// Triangles outside of a solid are shown as a part without a name.
+					current ??= { name: '', positions: [], isOpen: false };
+					corners = (corners ?? 0) + 1;
+					cornerLine = number;
+					missing = 3;
+					normalWords = 0;
+					break;
+				case 'endfacet':
+					finishFacet();
+					break;
+				case '':
+				case 'outer':
+				case 'loop':
+				case 'endloop':
+					break;
+				default:
+					if (normalWords > 0) {
+						normalWords--;
+					} else if (unknown.last !== number) {
+						unknown.count++;
+						unknown.first ||= number;
+						unknown.last = number;
+					}
+			}
 		}
 	}
 	if (current?.isOpen) {
 		throw new ModelError('The file is cut off: the line “endsolid” is missing.');
 	}
-	finish();
-	if (unknownLines > 0) {
-		model.warn(`${unknownLines} lines of the file were not understood and were ignored.`);
+	finishSolid();
+	if (unknown.count > 0) {
+		model.warn(`${unknown.count} lines of the file were not understood and were ignored. The first one is line ${unknown.first}.`);
 	}
 	return solids;
+}
+
+/** Where the next facet starts in the same line, if there is one. */
+function facetIn(words: string[], start: number): number | undefined {
+	for (let i = start + 1; i + 1 < words.length; i++) {
+		if (words[i]?.toLowerCase() === 'facet' && words[i + 1]?.toLowerCase() === 'normal') {
+			return i;
+		}
+	}
+	return undefined;
 }

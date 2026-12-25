@@ -74,6 +74,34 @@ test('text files may leave out the lines around a solid', async () => {
 	assert.equal(trianglesOf(outside), 3);
 });
 
+test('text files may put several words on one line', async () => {
+	const words = ONE.replaceAll('\n', ' ').trim();
+	const files: [text: string, parts: string[], triangles: number][] = [
+		[`solid a\n${words}\n${words}\nendsolid a`, ['a'], 2],
+		[`solid a\n${ONE}${words}\n${ONE}endsolid a`, ['a'], 3],
+		[`solid left arm ${words} ${words} endsolid left arm solid b ${words} endsolid b`, ['left arm', 'b'], 3],
+		[`solid left ${words} endsolid left ${words}`, ['left', 'a'], 2],
+		[`solid solid a\n${words} endsolid solid a\nsolid\n${words} endsolid`, ['solid a', 'a'], 2],
+		[`solid a\n${ONE.replaceAll(' ', '\n')}endsolid a`, ['a'], 1],
+	];
+	for (const [text, parts, triangles] of files) {
+		const model = await parse({ 'a.stl': text });
+		assert.deepEqual(model.bodies.map((body) => body.name), parts, text);
+		assert.equal(trianglesOf(model), triangles, text);
+		assertBounds(model, { min: [0, 0, 0], max: [1, 1, 0] });
+		assert.deepEqual(model.warnings, []);
+	}
+});
+
+test('every facet of a text file has exactly three corners', async () => {
+	const corner = 'vertex 1 1 1\n';
+	for (const [count, corners] of [[0, ''], [2, corner.repeat(2)], [4, corner.repeat(4)], [6, corner.repeat(6)]] as const) {
+		await assertFails({ 'a.stl': `solid a\n${ONE}facet normal 0 0 1\nouter loop\n${corners}endloop\nendfacet\nendsolid a` }, new RegExp(`this facet has ${count} instead of three corners`));
+	}
+	// Two damaged facets that have three corners together.
+	await assertFails({ 'a.stl': `solid a\nfacet normal 0 0 1\nouter loop\n${corner}facet normal 0 0 1\nouter loop\n${corner.repeat(2)}endloop\nendfacet\nendsolid a` }, /Line 5: this facet has 1/);
+});
+
 test('what is left out is reported', async () => {
 	const good = [0, 0, 0, 1, 0, 0, 0, 1, 0];
 	const damaged = await parse({ 'a.stl': binary('', [good, [0, 0, NaN, 1, 0, 0, 0, 1, 0]]) });
