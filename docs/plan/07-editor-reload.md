@@ -1,6 +1,6 @@
 # 07: Editor and automatic reload
 
-Status: todo
+Status: done
 Needs: 04, 06
 Size: M
 
@@ -24,10 +24,10 @@ The first usable viewer: open a file in VS Code and see it update when it change
 
 ## Acceptance check
 
-- [ ] Overwriting a file updates the view and keeps the camera.
-- [ ] A half-written file keeps the last good model visible with a banner, and recovers when the file is complete.
-- [ ] A file that is deleted and created again is still watched.
-- [ ] Checked by hand in VS Code with one file per finished format.
+- [x] Overwriting a file updates the view and keeps the camera.
+- [x] A half-written file keeps the last good model visible with a banner, and recovers when the file is complete.
+- [x] A file that is deleted and created again is still watched.
+- [x] Checked by hand in VS Code with one file per finished format.
 
 ## Watch out
 
@@ -38,4 +38,24 @@ The first usable viewer: open a file in VS Code and see it update when it change
 
 ## Handoff notes
 
-_None yet._
+- **STEP is not included,** because package 05 was not finished. No change is needed here
+  when it is: a new parser works as soon as `parseModel` knows it. Until then the tab says
+  that the format cannot be shown yet.
+- **For 05:** files above 300 MB are only loaded after a click (`LARGE_FILE` in
+  `modelHost.ts`). That fits binary STL. STEP probably needs a lower limit; measure it.
+- **The host of a model** is `ModelHost` in `src/extension/modelHost.ts`. It does not know VS
+  Code. `loaded` is the last good model with its hash; `subscribe` sends the current state
+  and then every change. Several tabs can show the same host.
+- **For 12, 13 and 17:** the message `model` also arrives if the content is the same as
+  before, for example after *Reload*. Compare `sha256`.
+- **For 12:** the state that survives hiding and a restart is `SavedState` in
+  `webview/main.ts`. The selection belongs there as well.
+- **For 16:** a hidden tab has no page and receives nothing. `ModelHost` does not look for
+  changes either while nobody listens, so `loaded` can be older than the file.
+- **Tests:** `test/editor.browser.test.ts` runs the real page with the real host and worker.
+  `scripts/vscode-check.mjs` opens files in the installed VS Code with a temporary profile;
+  other scripts can import `startVsCode` from it.
+- **Only on the very first start of VS Code** with a new profile, a file opened within the
+  first seconds appears as text. VS Code does not know the extension yet at that moment.
+- Measured in VS Code on a very busy computer: a small model appears after about 1 s, one
+  with 5 million triangles (250 MB) after 23 s, and turning it takes 40 ms per picture.
