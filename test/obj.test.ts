@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { srgbToHex } from '../src/core/color.ts';
-import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+import { areaOf, assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
 
 const SQUARE = 'v 0 0 0\nv 2 0 0\nv 2 3 0\nv 0 3 0\n';
 
@@ -55,6 +55,44 @@ test('faces that are not convex are filled correctly', async () => {
 		assert.equal(trianglesOf(model), 4);
 		// The volume of the cone from zero to the face: area × distance / 3, negative from behind.
 		assert.ok(Math.abs(volumeOf(model) - (face.startsWith('6') ? -1 : 1) * (5 * 7) / 3) < 1e-5);
+	}
+});
+
+test('a face that crosses itself is shown completely and reported', async () => {
+	// Two halves like a bow tie, once with the same area and once not, in several planes.
+	const outlines = { even: [[0, 0], [2, 2], [2, 0], [0, 2]], uneven: [[0, 0], [4, 4], [4, 0], [0, 2]] };
+	for (const [name, outline] of Object.entries(outlines)) {
+		for (const place of [(u: number, v: number) => [u, v, 1], (u: number, v: number) => [1, u, v], (u: number, v: number) => [v, u, u + v]]) {
+			const model = await parse({ 'a.obj': `${outline.map(([u = 0, v = 0]) => `v ${place(u, v).join(' ')}`).join('\n')}\nf 1 2 3 4\n` });
+			assert.equal(trianglesOf(model), 2, name);
+			// All four corners are in use, so no half is missing.
+			assert.equal(model.shapes[0]?.positions.length, 12, name);
+			assert.deepEqual(model.warnings, ['1 faces cross themselves and are only shown approximately. The first one is in line 5.']);
+		}
+	}
+	// A small loop at the rim of a large face changes nothing else.
+	const model = await parse({ 'a.obj': 'v 0 0 0\nv 9 0 0\nv 9 1 0\nv 1 1 0\nv 1 9 0\nv 0 9 0\nv 0.01 8.99 0\nv -0.01 8.98 0\nf 1 2 3 4 5 6 7 8\n' });
+	assert.ok(Math.abs(areaOf(model) - 17) < 0.2, `${areaOf(model)}`);
+	assert.deepEqual(model.warnings, []);
+});
+
+test('faces with all corners on a line do no harm', async () => {
+	for (let k = 0; k < 200; k++) {
+		const [y, z] = [(k / 7).toFixed(6), (k / 3).toFixed(6)];
+		const line = [0, 1.1, 2.3, 3.7].map((t) => `v ${(t + Math.sin(k)).toFixed(6)} ${y} ${z}\n`).join('');
+		const slanted = [0, 1.1, 2.3, 3.7].map((t) => `v ${(t * Math.sin(k)).toFixed(6)} ${(t * Math.cos(k)).toFixed(6)} ${t}\n`).join('');
+		const model = await parse({ 'a.obj': `${SQUARE}${line}${slanted}f 1 2 3 4\nf 5 6 7 8\nf 9 10 11 12\n` });
+		assert.ok(Math.abs(areaOf(model) - 6) < 1e-4);
+		assert.deepEqual(model.warnings, []);
+	}
+});
+
+test('a damaged normal is no reason to refuse the file', async () => {
+	for (const damaged of ['nan nan nan', '0 0', 'x 0 1']) {
+		const model = await parse({ 'a.obj': `${SQUARE}vn 1 0 1\nvn ${damaged}\nf 1//1 2//1 3//1\nf 1//2 3//2 4//2\n` });
+		assert.equal(trianglesOf(model), 2);
+		assert.ok(model.shapes[0]?.normals);
+		assert.match(model.warnings.join(), /normals in this file are damaged/);
 	}
 });
 

@@ -47,18 +47,24 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 	let part = baseName(name);
 	let material = '';
 	let piece: Piece | undefined;
+	const crossing = { count: 0, first: 0 };
 
 	for (const { line, number } of statementsOf(text)) {
 		const where = `Line ${number}`;
 		const [keyword = '', ...words] = withoutComment(line).split(/\s+/);
 		switch (keyword) {
 			case 'v':
-			case 'vn':
 				for (let i = 0; i < 3; i++) {
-					(keyword === 'v' ? positions : normals).push(parseNumber(words[i], where));
+					positions.push(parseNumber(words[i], where));
 				}
-				if (keyword === 'v' && words.length >= 6) {
+				if (words.length >= 6) {
 					model.warn('Colours of single vertices are not shown.');
+				}
+				break;
+			case 'vn':
+				// The geometry is complete without it. The model builder reports it if a face uses it.
+				for (let i = 0; i < 3; i++) {
+					normals.push(Number(words[i]));
 				}
 				break;
 			case 'f': {
@@ -73,7 +79,12 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				if (corners.length < 3) {
 					throw new ModelError(`${where}: a face needs at least three corners.`);
 				}
-				for (const corner of triangulate(vertices, positions, where)) {
+				const { triangles, isCrossing } = triangulate(vertices, positions);
+				if (isCrossing) {
+					crossing.count++;
+					crossing.first ||= number;
+				}
+				for (const corner of triangles) {
 					piece.vertices.push(vertices[corner] as number);
 					piece.normals.push(directions[corner] as number);
 				}
@@ -98,6 +109,9 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 		}
 	}
 
+	if (crossing.count > 0) {
+		model.warn(`${crossing.count} faces cross themselves and are only shown approximately. The first one is in line ${crossing.first}.`);
+	}
 	unsupported.forEach((count, kind) => model.warn(`Not shown: ${count} ${kind}.`));
 	const tree = new Map<string, PartNode>();
 	const pieceCount = new Map<string, number>();
@@ -159,38 +173,65 @@ function indexOf(word: string | undefined, count: number, where: string): number
 	return index;
 }
 
-/** Splits a face into triangles. Returns places in `vertices`, three for each triangle, in the same direction. */
-function triangulate(vertices: number[], positions: number[], where: string): number[] {
+/**
+ * Splits a face into triangles. Returns places in `vertices`, three for each triangle, in the
+ * same direction. Never leaves out a face: one that crosses itself is covered roughly.
+ */
+function triangulate(vertices: number[], positions: number[]): { triangles: number[]; isCrossing: boolean } {
 	if (vertices.length === 3) {
-		return [0, 1, 2];
+		return { triangles: [0, 1, 2], isCrossing: false };
 	}
-	const at = (corner: number, axis: number) => positions[(vertices[corner % vertices.length] as number) * 3 + axis] as number;
-	// The sum of the cross products gives the direction of any flat face, also if it is not convex.
-	const normal = [0, 0, 0];
-	for (let i = 0; i < vertices.length; i++) {
-		for (let axis = 0; axis < 3; axis++) {
-			const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
-			normal[axis] = (normal[axis] as number) + (at(i, u) - at(i + 1, u)) * (at(i, v) + at(i + 1, v));
+	// Relative to the first corner, because small faces far from zero would lose their digits otherwise.
+	const at = (corner: number, axis: number) => (positions[(vertices[corner] as number) * 3 + axis] as number) - (positions[(vertices[0] as number) * 3 + axis] as number);
+	// The sum of the cross products gives the direction of any flat face, also if it is not
+	// convex. In a face like a bow tie, both halves cancel out. Then the largest one decides.
+	const sum: Triple = [0, 0, 0];
+	let largest: Triple = [0, 0, 0];
+	let extent = 0;
+	for (let i = 1; i < vertices.length; i++) {
+		extent = Math.max(extent, Math.hypot(at(i, 0), at(i, 1), at(i, 2)));
+		if (i + 1 < vertices.length) {
+			const cross = [0, 1, 2].map((axis) => {
+				const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+				return at(i, u) * at(i + 1, v) - at(i, v) * at(i + 1, u);
+			}) as Triple;
+			cross.forEach((value, axis) => (sum[axis] = (sum[axis] as number) + value));
+			largest = Math.hypot(...cross) > Math.hypot(...largest) ? cross : largest;
 		}
 	}
+	const normal = Math.hypot(...sum) > Math.hypot(...largest) * 1e-6 ? sum : largest;
 	const size = normal.map(Math.abs);
 	const drop = size.indexOf(Math.max(...size));
 	const isReversed = (normal[drop] as number) < 0;
 	const [u, v] = isReversed ? [(drop + 2) % 3, (drop + 1) % 3] : [(drop + 1) % 3, (drop + 2) % 3];
-	const flat = vertices.flatMap((_, corner) => [at(corner, u) - at(0, u), at(corner, v) - at(0, v)]);
-	const triangles = earcut(flat);
-	if (triangles.length === 0 && size.some((value) => value > 0)) {
-		throw new ModelError(`${where}: this face crosses itself.`);
+	const flat = vertices.flatMap((_, corner) => [at(corner, u), at(corner, v)]);
+	/** Twice the area, negative if the triangle is seen from behind. */
+	const areaOf = (triangles: number[], i: number) => {
+		const [a, b, c] = [(triangles[i] as number) * 2, (triangles[i + 1] as number) * 2, (triangles[i + 2] as number) * 2];
+		const [x, y] = [flat[a] as number, flat[a + 1] as number];
+		return ((flat[b] as number) - x) * ((flat[c + 1] as number) - y) - ((flat[b + 1] as number) - y) * ((flat[c] as number) - x);
+	};
+	const covered = (triangles: number[]) => triangles.reduce((total, _, i) => (i % 3 === 0 ? total + Math.abs(areaOf(triangles, i)) : total), 0);
+
+	// The triangles of a face that does not cross itself have the same area as the face.
+	const area = Math.abs(sum[drop] as number);
+	let triangles = earcut(flat);
+	let isCrossing = false;
+	if (triangles.length === 0 || Math.abs(covered(triangles) - area) > area * 0.01) {
+		// Triangles that all start at the first corner cover every part of the face, and sometimes more.
+		triangles = vertices.slice(2).flatMap((_, i) => [0, i + 1, i + 2]);
+		// Corners on a line can cross each other by rounding. That cannot be seen.
+		isCrossing = covered(triangles) > extent ** 2 * 1e-4;
 	}
 	for (let i = 0; i < triangles.length; i += 3) {
-		const [a, b, c] = [triangles[i] as number, triangles[i + 1] as number, triangles[i + 2] as number];
-		const [ax, ay, bx, by, cx, cy] = [a, b, c].flatMap((corner) => [flat[corner * 2], flat[corner * 2 + 1]]) as [number, number, number, number, number, number];
-		if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0) {
-			[triangles[i + 1], triangles[i + 2]] = [c, b];
+		if (areaOf(triangles, i) < 0) {
+			[triangles[i + 1], triangles[i + 2]] = [triangles[i + 2] as number, triangles[i + 1] as number];
 		}
 	}
-	return triangles;
+	return { triangles, isCrossing };
 }
+
+type Triple = [number, number, number];
 
 /** One vertex for each combination of position and normal that the piece uses. */
 function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {

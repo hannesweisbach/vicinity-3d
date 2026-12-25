@@ -44,6 +44,20 @@ export function assertBounds({ bounds }: ModelDoc, expected: { min: number[]; ma
 	assert.ok(compare(bounds.min, expected.min) && compare(bounds.max, expected.max), `${JSON.stringify(bounds)} instead of ${JSON.stringify(expected)}`);
 }
 
+/** Area of all triangles. */
+export function areaOf(model: ModelDoc): number {
+	return model.bodies.reduce((sum, body) => {
+		const { positions = new Float32Array(), indices = new Uint32Array() } = model.shapes[body.shape] ?? {};
+		const side = (from: number, to: number) => [0, 1, 2].map((axis) => (positions[(indices[to] ?? 0) * 3 + axis] ?? 0) - (positions[(indices[from] ?? 0) * 3 + axis] ?? 0));
+		let area = 0;
+		for (let i = 0; i < indices.length; i += 3) {
+			const [[ux = 0, uy = 0, uz = 0], [vx = 0, vy = 0, vz = 0]] = [side(i, i + 1), side(i, i + 2)];
+			area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+		}
+		return sum + area;
+	}, 0);
+}
+
 /** Volume inside a closed mesh, from its triangles. It is only right if all of them face outwards. */
 export function volumeOf(model: ModelDoc): number {
 	return model.bodies.reduce((sum, body) => {
