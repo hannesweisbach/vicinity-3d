@@ -73,13 +73,24 @@ what, why, and which packages it affects.
   the edges between them could not be found in package 10.
 - **STL and OBJ are shown with Z up.** Neither format says which axis is up. Z is usual
   in CAD; OBJ files from animation programs will lie on their back.
-- **Text files with a wrong number fail, wrong colours do not.** Half of a coordinate
-  gives a wrong model, but a damaged `.mtl` file is no reason to hide the geometry.
-- **Normals that contradict their triangles are ignored** with a warning, and the part is
-  shaded flat. The order of the corners decides what is outside.
-- **`@gltf-transform/core` gets only the geometry,** after our own checks. Without an
-  error, it cuts missing data short, drops connections between nodes that do not form a
-  tree, and ignores the slant in a matrix.
+- **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
+  coordinate gives a wrong model. Without colours and normals the geometry is complete, so
+  they only cause a warning. The same applies to wrong references in glTF files.
+- **Triangles that contradict their normals are shaded flat,** and only those. The order of
+  the corners decides what is outside. Rounding turns very thin triangles around, so there
+  is no warning if they are too small to be seen. If most of the surface contradicts, the
+  part has no normals.
+- **OBJ faces that cross themselves are covered roughly,** with a warning. The exact shape
+  would need corners that are not in the file.
+- **In OBJ, a `#` can be a part of a name,** as in "Material #25". The complete name of a
+  material is tried first, then the text before the `#`. Names of parts are not shortened.
+- **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its
+  meaning.
+- **Text that is not UTF-8 is read as Windows-1252.**
+- **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
+  Without an error, it cuts missing data short and ignores wrong references. Positions are
+  calculated from the file itself, because the library changes matrices that slant or
+  flatten a part.
 - **Draco and meshopt compression are not supported.** The message says so and asks for an
   export without compression. It would need extra decoders; add them if users ask.
 - **`earcut` is a new library,** for OBJ faces that are not convex.

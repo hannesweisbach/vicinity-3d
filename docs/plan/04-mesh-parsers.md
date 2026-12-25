@@ -51,6 +51,8 @@ Read the three mesh formats into `ModelDoc`, in a worker thread.
 - **A cut-off OBJ file cannot always be recognised.** The format has no end mark, so a file
   that stops exactly between two lines looks complete. The reload in package 07 will show
   the rest as soon as it is written.
+- **A few triangles can have vertices of their own,** where the normals of the file are
+  wrong. See `withUsableNormals` in `modelBuilder.ts`.
 - In OBJ files, a vertex appears once for each normal it has. Package 10 joins corners by
   position anyway.
 - Speed on a busy machine: 2 million triangles of a binary STL in 2 s, 500,000 triangles of
