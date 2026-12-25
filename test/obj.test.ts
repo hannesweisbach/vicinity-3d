@@ -135,6 +135,37 @@ test('comments can stand anywhere and never continue on the next line', async ()
 	assert.deepEqual(model.warnings, []);
 });
 
+test('file names with spaces are found and, if they are missing, listed as they are', async () => {
+	const red = 'newmtl red\nKd 1 0 0\n';
+	const green = 'newmtl green\nKd 0 1 0\n';
+	const cases: [line: string, files: Record<string, string>, companions: string[], missing: number][] = [
+		['my colours.mtl', {}, ['my colours.mtl'], 1],
+		['my colours.mtl', { 'my colours.mtl': red }, ['my colours.mtl'], 0],
+		['a.mtl my colours.MTL', { 'my colours.MTL': red }, ['a.mtl', 'my colours.MTL'], 1],
+		['a.mtl b.mtl', { 'a.mtl': green, 'b.mtl': red }, ['a.mtl', 'b.mtl'], 0],
+		['part #3.mtl', { 'part #3.mtl': red }, ['part #3.mtl'], 0],
+		['part #3.mtl', {}, ['part #3.mtl'], 1],
+		['a.mtl # see b.mtl', { 'a.mtl': red }, ['a.mtl'], 0],
+		['colours.txt', {}, ['colours.txt'], 1],
+	];
+	for (const [line, files, companions, missing] of cases) {
+		const model = await parse({ 'a.obj': `mtllib ${line}\n${SQUARE}usemtl red\nf 1 2 3\n`, ...files });
+		assert.deepEqual(model.companions, companions, line);
+		assert.equal(model.warnings.length, missing, line);
+		assert.equal(model.bodies[0]?.color, Object.values(files).includes(red) ? '#ff0000' : undefined, line);
+	}
+});
+
+test('d decides about transparency, and Tr only without it', async () => {
+	const opacities: [string, number | undefined][] = [['d 1.0\nTr 1.0', undefined], ['Tr 1.0\nd 1.0', undefined], ['d 0.25\nTr 0.75', 0.25], ['Tr 0.75', 0.25], ['Tr 0', undefined]];
+	for (const [lines, opacity] of opacities) {
+		// The first material must not have an effect on the second.
+		const mtl = `newmtl first\nd 0.1\nnewmtl red\n${lines}\n`;
+		const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\n`, 'a.mtl': mtl });
+		assert.equal(model.bodies[0]?.opacity, opacity, lines);
+	}
+});
+
 test('a # can be a part of a name', async () => {
 	const model = await parse({
 		'a.obj': `mtllib a.mtl\n${SQUARE}o Bolt #1\nusemtl Material #25\nf 1 2 3\no Bolt #2\nusemtl Material #26\nf 1 3 4\no Bolt #3\nusemtl Material #27\nf 1 2 4\n`,

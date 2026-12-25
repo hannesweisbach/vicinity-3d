@@ -99,7 +99,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				piece = undefined;
 				break;
 			case 'mtllib':
-				await readMaterials(words, materials, readCompanion, model);
+				await readMaterials(nameIn(line), materials, readCompanion, model);
 				break;
 			default:
 				if (UNSUPPORTED.has(keyword)) {
@@ -156,6 +156,9 @@ function withoutComment(line: string): string {
 function nameIn(line: string): string {
 	return line.split(/\s+/).slice(1).join(' ');
 }
+
+/** Without a space behind the “#”, it can be a number, as in “Material #25”. */
+const COMMENT_AFTER_NAME = /\s#\s.*$/;
 
 /** The complete name comes first, because names such as “Material #25” are common. Otherwise, a comment follows the name. */
 function materialName(name: string, materials: Map<string, Material>): string {
@@ -264,13 +267,11 @@ function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {
 	};
 }
 
-async function readMaterials(words: string[], materials: Map<string, Material>, readCompanion: ParserInput['readCompanion'], model: ModelBuilder): Promise<void> {
-	// The line can hold several names, or one name with spaces.
-	const wholeName = words.join(' ');
-	const whole = await readCompanion(wholeName);
-	const files = whole || words.length < 2 ? [wholeName] : words;
-	for (const file of files) {
-		const bytes = file === wholeName ? whole : await readCompanion(file);
+/** @param names The rest of the line: one file name, which may contain spaces, or several. */
+async function readMaterials(names: string, materials: Map<string, Material>, readCompanion: ParserInput['readCompanion'], model: ModelBuilder): Promise<void> {
+	const whole = await readCompanion(names);
+	for (const file of whole ? [names] : splitFileNames(names)) {
+		const bytes = file === names ? whole : await readCompanion(file);
 		model.companions.add(file);
 		if (!bytes) {
 			model.warn(`The file ${file} with the colours cannot be read.`);
@@ -285,18 +286,34 @@ async function readMaterials(words: string[], materials: Map<string, Material>, 
 	}
 }
 
+/** Each name ends with `.mtl`. If a file is missing, the viewer waits for exactly this name to appear. */
+function splitFileNames(names: string): string[] {
+	const files: string[] = [];
+	let words: string[] = [];
+	for (const word of names.replace(COMMENT_AFTER_NAME, '').split(/\s+/)) {
+		words.push(word);
+		if (/\.mtl$/i.test(word)) {
+			files.push(words.join(' '));
+			words = [];
+		}
+	}
+	return words.length > 0 ? [...files, words.join(' ')] : files;
+}
+
 function parseMaterials(text: string, materials: Map<string, Material>, model: ModelBuilder): void {
 	let current: Material = {};
+	/** Whether the current material has a `d`. */
+	let hasOpacity = false;
 	for (const { line, number } of linesOf(text)) {
 		const [keyword = '', ...values] = withoutComment(line).split(/\s+/);
 		const where = `Line ${number}`;
 		switch (keyword) {
 			case 'newmtl': {
 				current = {};
+				hasOpacity = false;
 				const name = nameIn(line);
 				materials.set(name, current);
-				// Behind a “#” and a space is a comment. Without the space, it can be a number, as in “Material #25”.
-				const short = name.replace(/\s#\s.*$/, '');
+				const short = name.replace(COMMENT_AFTER_NAME, '');
 				if (!materials.has(short)) {
 					materials.set(short, current);
 				}
@@ -314,9 +331,13 @@ function parseMaterials(text: string, materials: Map<string, Material>, model: M
 			}
 			case 'd':
 				current.opacity = parseNumber(values.at(-1), where);
+				hasOpacity = true;
 				break;
 			case 'Tr':
-				current.opacity = 1 - parseNumber(values.at(-1), where);
+				// Usually the opposite of `d`, but some programs write the same number in both. `d` has only one meaning.
+				if (!hasOpacity) {
+					current.opacity = 1 - parseNumber(values.at(-1), where);
+				}
 				break;
 			case 'map_Kd':
 				model.warn('Textures are not shown.');
