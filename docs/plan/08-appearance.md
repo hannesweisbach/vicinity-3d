@@ -26,6 +26,13 @@ Make shapes easy to read, in colours the user chooses.
 - [ ] Edges against faces, and faces against the background, reach a contrast of at least 3:1 in every preset and 7:1 in the high-contrast ones. A test measures it.
 - [ ] Changing the VS Code theme updates *Auto* at once.
 
+## Already there
+
+- `webview/lighting.ts` gives every direction of a surface its own shade. The default look has
+  edges with a width of 1.25 pixels, with a switch and the key E. Their colours are fixed in
+  `Viewer.setModel` and do not follow the theme yet.
+- `difference` in `test/viewer.browser.test.ts` measures how different two colours look.
+
 ## Watch out
 
 - Neighbouring faces must differ in brightness even without edges.
