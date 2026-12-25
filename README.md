@@ -7,10 +7,20 @@ Click near an edge, write "add chamfer", and the agent gets the 3D point
 together with the faces, edges and corners in its vicinity. You do not have to
 describe "the second gusset from the right rear corner".
 
-> **Status:** in early development. The extension opens the files, but does not
-> draw them yet. See [docs/plan](docs/plan/README.md) for the work packages.
+> **Status:** in early development. The viewer works for STL, OBJ and glTF/GLB
+> files. Annotations and the connection to agents are still missing. See
+> [docs/plan](docs/plan/README.md) for the work packages.
 
-**Planned formats:** STEP, STL, OBJ, glTF/GLB, DXF.
+**Planned formats:** STEP and DXF.
+
+## Use
+
+- Open an STL, OBJ or GLB file. For a `.gltf` file, choose *Reopen Editor With…*
+  and *Vicinity 3D*.
+- Drag to turn, Shift and drag to move, turn the wheel to zoom. Every button shows
+  its key in the tooltip.
+- When the file changes, the view updates and the camera stays where it is. If your
+  program writes files slowly, raise the setting `vicinity3d.reloadDelay`.
 
 ## Development
 
