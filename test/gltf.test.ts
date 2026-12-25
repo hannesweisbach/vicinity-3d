@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ModelDoc } from '../src/core/model.ts';
-import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+import { areaOf, assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
 
 const glb = await fixture('box.glb');
 const jsonSize = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
@@ -83,6 +83,8 @@ test('scaling and mirroring change the shape and keep the outside outside', asyn
 		[{ scale: [2, -3, 1] }, 6, [0.08, 0.03, 0.02]],
 		// Turned by 45° and then stretched along X, which slants the box.
 		[eighth, 2, [2 * 0.05 * Math.SQRT1_2, 0.05 * Math.SQRT1_2, 0.02], { scale: [2, 1, 1] }],
+		// Leans to the side: x grows by 2 y.
+		[{ matrix: [1, 0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, 1, [0.06, 0.01, 0.02]],
 	];
 	for (const [node, factor, size, parent] of cases) {
 		const model = await parse(withNode(node, parent));
@@ -92,8 +94,41 @@ test('scaling and mirroring change the shape and keep the outside outside', asyn
 		assert.ok(model.shapes[0]?.normals, `normals of ${JSON.stringify(node)}`);
 		assert.deepEqual(model.warnings, []);
 	}
-	assert.match((await parse(withNode({ matrix: [1, 0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }))).warnings.join(), /slanted/);
 	assert.match((await parse(boxWith((json) => json.nodes.push({ mesh: 0, scale: [0, 0, 0] }) && json.scenes[0].nodes.push(1)))).warnings.join(), /scaled to nothing/);
+});
+
+test('flattened parts are shown, whatever the direction', async () => {
+	const flattened = (size: number[]) => size.map((_, axis) => size.map((_, i) => (i === axis ? 0 : 1)));
+	const turned = { rotation: [0.36, 0.48, 0, 0.8] };
+	for (const scale of flattened([0.04, 0.01, 0.02])) {
+		const [x = 0, y = 0, z = 0] = scale;
+		const matrix = [x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1];
+		for (const node of [{ scale }, { matrix }]) {
+			const model = await parse(boxWith((json) => (json.nodes = [{ mesh: 0, ...node }])));
+			assert.equal(trianglesOf(model), 12);
+			assertBounds(model, { min: [0, 0, 0], max: [0.04 * x, 0.01 * y, 0.02 * z] }, 1e-8);
+			assert.deepEqual(model.warnings, []);
+		}
+		// The two large sides are seen from both directions, the others have no area.
+		const [w, h, d] = [0.04 * x, 0.01 * y, 0.02 * z];
+		const model = await parse(boxWith((json) => (json.nodes = [{ children: [1], ...turned }, { mesh: 0, scale }])));
+		assert.ok(Math.abs(areaOf(model) - 2 * (w * h + h * d + d * w)) < 1e-9);
+	}
+	const line = await parse(boxWith((json) => json.nodes.push({ mesh: 0, scale: [0, 0, 1] }) && json.scenes[0].nodes.push(1)));
+	assert.match(line.warnings.join(), /scaled to nothing/);
+});
+
+test('turned copies of a scaled part share one shape', async () => {
+	const copies = (scale: number[]) => boxWith((json) => {
+		const turns = Array.from({ length: 50 }, (_, i) => ({ mesh: 0, rotation: [0.6 * Math.sin(i / 9), 0.8 * Math.sin(i / 9), 0, Math.cos(i / 9)] }));
+		json.nodes = [{ scale, children: turns.map((_, i) => i + 1) }, ...turns];
+	});
+	const model = await parse(copies([2, 2, 2]));
+	assert.equal(model.shapes.length, 1);
+	assertVolume(model, 50 * 8 * VOLUME);
+	const mirrored = await parse(copies([-3, 3, 3]));
+	assert.ok(mirrored.shapes.length <= 50);
+	assertVolume(mirrored, 50 * 27 * VOLUME);
 });
 
 test('reads integers that stand for fractions, strips and fans', async () => {
@@ -224,6 +259,8 @@ test('broken files name the problem', async () => {
 		[/form that is not allowed/, (json) => (json.meshes[0].primitives[0].mode = 7)],
 		[/node that does not exist/, (json) => (json.nodes[0].children = [7])],
 		[/belongs to several others/, (json) => (json.nodes[0].children = [0])],
+		[/position of a part is not valid/, (json) => (json.nodes[0].matrix = [1, 0, 0])],
+		[/position of a part is not valid/, (json) => (json.nodes[0].translation = [1, 'x', 0])],
 		[/no triangles/, (json) => delete json.nodes[0].mesh],
 		[/no triangles.*Lines are not shown/, (json) => (json.meshes[0].primitives[0].mode = 1)],
 	];

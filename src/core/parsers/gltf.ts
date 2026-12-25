@@ -1,7 +1,8 @@
-import type { Accessor, GLTF, Node as GltfNode, Primitive } from '@gltf-transform/core';
+import type { Accessor, GLTF, Primitive } from '@gltf-transform/core';
 import { BufferUtils, GLB_BUFFER, WebIO } from '@gltf-transform/core';
 import { linearToHex } from '../color.ts';
 import type { ModelDoc, PartNode, Placement } from '../model.ts';
+import { IDENTITY } from '../model.ts';
 import type { ParserInput } from './input.ts';
 import { ModelError, baseName, decodeText } from './input.ts';
 import type { RawMesh } from './modelBuilder.ts';
@@ -18,18 +19,23 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 	checkNodes(json);
 	const geometry = geometryOnly(json, model);
 	const resources = await readBuffers(geometry, binary, input, model);
-	const root = (await new WebIO().readJSON({ json: geometry, resources })).getRoot();
+	const { nodes = [], scenes = [], scene = 0, ...data } = geometry;
+	// The library only reads the data. It would change matrices that slant or flatten a part.
+	const root = (await new WebIO().readJSON({ json: data, resources })).getRoot();
 
+	const meshes = root.listMeshes();
 	const colors = (json.materials ?? []).map(colorOf);
 	const materials = new Map(root.listMaterials().map((material, i) => [material, { name: material.getName(), ...colors[i] }]));
 	const shapes = new Map<Primitive, Map<string, number | undefined>>();
 	let count = 0;
 
-	const visit = (node: GltfNode): PartNode[] => {
-		const mesh = node.getMesh();
-		const name = node.getName() || mesh?.getName() || '';
+	const visit = (index: number, parent: Matrix): PartNode[] => {
+		const node = nodes[index] as GLTF.INode;
+		const matrix = multiply(parent, matrixOf(node));
+		const mesh = node.mesh === undefined ? undefined : meshes[node.mesh];
+		const name = node.name || mesh?.getName() || '';
 		const bodies: number[] = [];
-		const position = mesh && splitMatrix(node.getWorldMatrix());
+		const position = mesh && splitMatrix(matrix);
 		if (mesh && !position) {
 			model.warn('Parts that are scaled to nothing are not shown.');
 		}
@@ -39,7 +45,7 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 				// Parts with the same scaling share one shape.
 				const known = shapes.get(primitive) ?? new Map<string, number | undefined>();
 				shapes.set(primitive, known);
-				const key = position.scaling?.map((value) => value.toPrecision(6)).join() ?? '';
+				const key = position.scaling ? keyOf(position.scaling) : '';
 				if (!known.has(key)) {
 					const raw = meshOf(primitive, model);
 					known.set(key, raw && model.addMesh(position.scaling ? scaled(raw, position.scaling) : raw));
@@ -53,16 +59,16 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 				bodies.push(model.addBody({ name: bodyName, shape, placement: position.placement, color, opacity }));
 			}
 		}
-		const children = node.listChildren().flatMap(visit);
+		const children = (node.children ?? []).flatMap((child) => visit(child, matrix));
 		if (bodies.length === 0 && (children.length === 0 || (children.length === 1 && !name))) {
 			return children;
 		}
 		return [{ name: name || `${baseName(input.name)} ${count}`, children, bodies }];
 	};
 
-	const scene = root.getDefaultScene() ?? root.listScenes()[0];
-	const tree = (scene?.listChildren() ?? root.listNodes().filter((node) => !node.getParentNode())).flatMap(visit);
-	return model.build({ format: 'gltf', units: 'm', up: '+Y', tree });
+	const isChild = new Set(nodes.flatMap((node) => node.children ?? []));
+	const roots = (scenes[scene] ?? scenes[0])?.nodes ?? (scenes.length > 0 ? [] : [...nodes.keys()].filter((index) => !isChild.has(index)));
+	return model.build({ format: 'gltf', units: 'm', up: '+Y', tree: roots.flatMap((index) => visit(index, IDENTITY)) });
 }
 
 function readContainer(bytes: Uint8Array): { json: GLTF.IGLTF; binary?: Uint8Array } {
@@ -127,13 +133,12 @@ function checkSupport(json: GLTF.IGLTF, model: ModelBuilder): void {
 		[(json.skins ?? []).length > 0 || primitives.some((primitive) => primitive.targets), 'The model can change its shape. It is shown in its basic shape.'],
 		[(json.animations ?? []).length > 0, 'Animations are not played.'],
 		[(json.extensionsUsed ?? []).includes('EXT_mesh_gpu_instancing'), 'Copies made with EXT_mesh_gpu_instancing are not shown.'],
-		[(json.nodes ?? []).some(({ matrix }) => matrix && isSheared(matrix)), 'A part is slanted in a way that glTF does not allow. It is shown without the slant.'],
 		[(json.scenes ?? []).length > 1, `The file has ${json.scenes?.length} scenes. Only one of them is shown.`],
 	];
 	warnings.forEach(([applies, text]) => applies && model.warn(text));
 }
 
-/** The nodes must form trees. The library drops connections that do not fit without an error, and parts would be missing. */
+/** The nodes must form trees. Following a loop would never end. */
 function checkNodes({ nodes = [], scenes = [], meshes = [] }: GLTF.IGLTF): void {
 	const parents = new Uint32Array(nodes.length);
 	const children = nodes.flatMap((node) => node.children ?? []);
@@ -288,15 +293,7 @@ function geometryOnly(json: GLTF.IGLTF, model: ModelBuilder): GLTF.IGLTF {
 		}];
 	};
 	const usedMeshes = new Used(meshes, ({ name, primitives }) => ({ ...(name !== undefined && { name }), primitives: primitives.flatMap(usePrimitive) }));
-	const usedNodes = nodes?.map(({ name, children, mesh, matrix, translation, rotation, scale }) => ({
-		name,
-		children,
-		...(mesh !== undefined && { mesh: usedMeshes.add(mesh) }),
-		matrix,
-		translation,
-		rotation,
-		scale,
-	}));
+	const usedNodes = nodes?.map(({ mesh, ...node }) => ({ ...node, ...(mesh !== undefined && { mesh: usedMeshes.add(mesh) }) }));
 	return {
 		asset,
 		scene,
@@ -364,41 +361,76 @@ function listOf(order: Uint32Array, mode: number): Uint32Array {
 	return result;
 }
 
-/** A single node may turn and scale. The library that reads the nodes ignores everything else. */
-function isSheared(m: readonly number[]): boolean {
-	const cosine = (a: number, b: number) => {
-		const dot = [0, 1, 2].reduce((sum, i) => sum + (m[a + i] ?? 0) * (m[b + i] ?? 0), 0);
-		const length = (start: number) => Math.hypot(m[start] ?? 0, m[start + 1] ?? 0, m[start + 2] ?? 0);
-		return Math.abs(dot) / (length(a) * length(b));
-	};
-	return cosine(0, 4) > 1e-4 || cosine(4, 8) > 1e-4 || cosine(0, 8) > 1e-4;
+/** 4 × 4 numbers, column by column. */
+type Matrix = readonly number[];
+
+/** The position of a node, relative to the one above it. */
+function matrixOf({ matrix, translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] }: GLTF.INode): Matrix {
+	let result = matrix;
+	if (!result) {
+		const length = Math.hypot(...rotation) || 1;
+		const [x = 0, y = 0, z = 0, w = 0] = rotation.map((value) => value / length);
+		const [sx = NaN, sy = NaN, sz = NaN] = scale;
+		result = [
+			...[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)].map((value) => value * sx), 0,
+			...[2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)].map((value) => value * sy), 0,
+			...[2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)].map((value) => value * sz), 0,
+			...translation, 1,
+		];
+	}
+	if (result.length !== 16 || !result.every(Number.isFinite)) {
+		throw new ModelError('The file is damaged: the position of a part is not valid.');
+	}
+	return result;
+}
+
+function multiply(a: Matrix, b: Matrix): Matrix {
+	return b.map((_, i) => {
+		const [row, column] = [i % 4, i - (i % 4)];
+		return [0, 1, 2, 3].reduce((sum, k) => sum + (a[row + k * 4] ?? 0) * (b[column + k] ?? 0), 0);
+	});
 }
 
 /** Rows of an upper triangular 3 × 3 matrix: [xx, xy, xz, yy, yz, zz]. */
 type Scaling = readonly [number, number, number, number, number, number];
+
+/** The same for scalings that only differ by rounding. */
+function keyOf(scaling: Scaling): string {
+	const size = Math.max(...scaling.map(Math.abs));
+	return [size.toPrecision(6), ...scaling.map((value) => Math.round((value / size) * 1e6))].join();
+}
 
 /**
  * Splits a matrix into a placement, which only turns and moves, and the rest: scaling,
  * mirroring and shearing. The rest is missing if there is none, and the result is
  * undefined if the matrix squeezes everything into a line or a point.
  */
-function splitMatrix(m: readonly number[]): { placement: Placement; scaling?: Scaling } | undefined {
-	const column = (i: number) => m.slice(i * 4, i * 4 + 3) as [number, number, number];
+function splitMatrix(m: Matrix): { placement: Placement; scaling?: Scaling } | undefined {
+	const columns = [0, 4, 8].map((start) => m.slice(start, start + 3));
 	const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + value * (b[i] ?? 0), 0);
-	const [a, b, c] = [column(0), column(1), column(2)];
-	const xx = Math.hypot(...a);
-	const x = a.map((value) => value / xx);
-	const xy = dot(x, b);
-	const across = b.map((value, i) => value - xy * (x[i] ?? 0));
-	const yy = Math.hypot(...across);
-	if (!(xx > 0 && yy > xx * 1e-9)) {
+	const tiny = Math.max(...columns.map((column) => Math.hypot(...column))) * 1e-9;
+	// The first column gives the X axis, and what the next one adds to it gives the Y axis.
+	// A column is zero, or adds nothing, if the matrix flattens the part in that direction.
+	const axes: number[][] = [];
+	for (const column of columns) {
+		const rest = axes.reduce((vector, axis) => {
+			const along = dot(vector, axis);
+			return vector.map((value, i) => value - along * (axis[i] ?? 0));
+		}, column);
+		const length = Math.hypot(...rest);
+		if (axes.length < 2 && length > tiny) {
+			axes.push(rest.map((value) => value / length));
+		}
+	}
+	const [x, y] = axes;
+	if (!x || !y) {
 		return undefined;
 	}
-	const y = across.map((value) => value / yy);
 	const [x0 = 0, x1 = 0, x2 = 0] = x;
 	const [y0 = 0, y1 = 0, y2 = 0] = y;
 	const z = [x1 * y2 - x2 * y1, x2 * y0 - x0 * y2, x0 * y1 - x1 * y0];
-	const scaling: Scaling = [xx, xy, dot(x, c), yy, dot(y, c), dot(z, c)];
+	const [a = [], b = [], c = []] = columns;
+	const scaling = [dot(x, a), dot(x, b), dot(x, c), dot(y, b), dot(y, c), dot(z, c)].map((value) => (Math.abs(value) > tiny ? value : 0)) as unknown as Scaling;
 	const placement = [...x, 0, ...y, 0, ...z, 0, ...m.slice(12, 15), 1];
 	// Rotations are often stored with seven digits only. That is not a scaling.
 	const isPlain = [1, 0, 0, 1, 0, 1].every((value, i) => Math.abs((scaling[i] ?? 0) - value) < 1e-5);
@@ -414,8 +446,9 @@ function scaled({ positions, normals, indices }: RawMesh, [xx, xy, xz, yy, yz, z
 		result[i + 2] = zz * z;
 	}
 	const isMirrored = zz < 0;
-	// Normals stay perpendicular if they are multiplied by the inverse matrix, rows and columns swapped.
-	const directions = zz === 0 ? undefined : normals && new Float32Array(normals.length);
+	// Normals stay perpendicular if they are multiplied by the inverse matrix, rows and columns
+	// swapped. A flattened part has no inverse, and is shaded flat.
+	const directions = xx * yy * zz === 0 ? undefined : normals && new Float32Array(normals.length);
 	for (let i = 0; directions && normals && i < normals.length; i += 3) {
 		const nx = (normals[i] as number) / xx;
 		const ny = ((normals[i + 1] as number) - xy * nx) / yy;
