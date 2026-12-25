@@ -1,10 +1,11 @@
-import { DirectionalLight, HemisphereLight, Matrix4, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { Matrix4, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import type { LineSegments } from 'three';
 import type { ModelDoc } from '../src/core/model.ts';
 import type { ViewName } from '../src/shared/messages.ts';
 import type { Camera } from '../src/shared/notesFile.ts';
 import { createToolbar } from './commands.ts';
 import { axesEnds, axesStart, createAxes, createGrid, gridStep } from './guides.ts';
+import { Lighting } from './lighting.ts';
 import { HIDDEN_LAYER, ModelScene } from './modelScene.ts';
 import { addNavigation } from './navigation.ts';
 import { FIELD_OF_VIEW, OrbitCamera } from './orbitCamera.ts';
@@ -36,8 +37,7 @@ export class Viewer {
 
 	readonly #renderer: WebGLRenderer;
 	readonly #scene = new Scene();
-	readonly #light = new DirectionalLight('#ffffff', 2.4);
-	readonly #skyLight = new HemisphereLight('#ffffff', '#8a8f98', 1.3);
+	readonly #lighting = new Lighting();
 	readonly #cameras = { perspective: new PerspectiveCamera(FIELD_OF_VIEW), orthographic: new OrthographicCamera() };
 
 	readonly #orbit = new OrbitCamera();
@@ -69,7 +69,7 @@ export class Viewer {
 		this.#cube = new ViewCube((view) => this.setView(view));
 		element.classList.add('viewer');
 		element.replaceChildren(this.#canvas, ...this.#axisLabels, this.#toolbar.element, this.#cube.element, this.#status);
-		this.#scene.add(this.#light, this.#skyLight);
+		this.#scene.add(this.#lighting.group);
 		addNavigation(this, this.#canvas);
 		new ResizeObserver(() => this.#resize()).observe(element);
 		// The graphics card can lose its memory, for example when the computer sleeps.
@@ -108,7 +108,6 @@ export class Viewer {
 		this.#parts.setWireframe(this.#options.wireframe);
 		this.#guides = { grid: createGrid(model.bounds, model.up, this.#origin, foreground), axes: createAxes(model.bounds, this.#origin) };
 		this.#scene.add(this.#parts.group, this.#guides.grid, this.#guides.axes);
-		this.#skyLight.position.set(0, model.up === '+Y' ? 1 : 0, model.up === '+Z' ? 1 : 0);
 		if (isFirst) {
 			this.fit();
 		}
@@ -178,9 +177,7 @@ export class Viewer {
 			return;
 		}
 		const camera = this.#placeCamera();
-		const { right, up, back } = this.#orbit.axes;
-		// The light comes from the upper left, behind the viewer.
-		this.#light.position.copy(back).addScaledVector(up, 0.6).addScaledVector(right, -0.4);
+		this.#lighting.update(this.#orbit.axes);
 		if (this.#guides) {
 			this.#guides.grid.visible = this.#options.grid;
 			this.#guides.axes.visible = this.#options.axes;

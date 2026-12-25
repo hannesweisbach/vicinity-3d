@@ -38,6 +38,19 @@ function placeOf({ position, target, up, projection, height }: Camera, point: Ve
 	return [0.5 + dot(offset, right) / visible / (WIDTH / HEIGHT), 0.5 - dot(offset, up) / visible];
 }
 
+/** How different two colours look, on a scale where black and white are 100 apart and 1 is hardly visible (OKLab). */
+function difference(a: number[], b: number[]): number {
+	const lab = (color: number[]) => {
+		const [red = 0, green = 0, blue = 0] = color.map((value) => (value <= 10 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+		const l = Math.cbrt(0.4122 * red + 0.5363 * green + 0.0515 * blue);
+		const m = Math.cbrt(0.2119 * red + 0.6807 * green + 0.1074 * blue);
+		const s = Math.cbrt(0.0883 * red + 0.2817 * green + 0.63 * blue);
+		return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+	};
+	const [first, second] = [lab(a), lab(b)];
+	return 100 * Math.hypot(...first.map((value, i) => value - (second[i] ?? 0)));
+}
+
 describe('viewer in the browser', { concurrency: 4 }, () => {
 	let browser: Browser;
 	let server: { url: string; stop(): Promise<void> };
@@ -151,6 +164,36 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 		assert.equal(await isDrawn('Wireframe'), true);
 		await page.keyboard.press('p');
 		assert.equal((await cameraOf(page)).projection, 'perspective');
+	});
+
+	test('faces with different directions have different shades', async () => {
+		const page = await open('bracket-fine.stl');
+		// One point on each face, where no other part hides it.
+		const points = {
+			front: [12, -30, 3], back: [15, 30, 45], top: [12, -22, 8], bottom: [12, -22, 0],
+			left: [-40, -10, 4], right: [40, -10, 4], slope: [30, 9.5, 20.5], crest: [15, 26, 58],
+		} satisfies Record<string, Vec3>;
+		const views: [turn: [number, number], visible: (keyof typeof points)[]][] = [
+			[[0, 0], ['front', 'top', 'right', 'slope']],
+			[[-90, 0], ['front', 'top', 'left', 'slope']],
+			[[-45, 20], ['front', 'top', 'slope']],
+			[[110, 0], ['back', 'crest', 'right']],
+			[[0, -75], ['front', 'bottom', 'right']],
+			[[180, -75], ['back', 'bottom', 'left']],
+		];
+		for (const [turn, visible] of views) {
+			await page.keyboard.press('1');
+			await page.evaluate(`viewer.moveCamera((camera) => camera.orbit(${turn}))`);
+			const camera = await cameraOf(page);
+			const colors = await pixels(page, visible.map((name) => placeOf(camera, points[name])));
+			colors.forEach((color, i) => {
+				assert.equal(color[3], 255, `${visible[i]} is drawn`);
+				colors.slice(0, i).forEach((other, k) => {
+					const distance = difference(color, other);
+					assert.ok(distance > 4, `${visible[i]} and ${visible[k]} look the same after a turn of ${turn}: ${distance.toFixed(1)}`);
+				});
+			});
+		}
 	});
 
 	test('mouse and keyboard move the camera', async () => {

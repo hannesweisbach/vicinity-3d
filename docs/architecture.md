@@ -23,6 +23,7 @@ src/worker/     parse.ts (runs in the thread), client.ts (starts it)
 src/mcp/        server.ts
 webview/        main.ts (page of an editor tab), notices.ts (progress, problems, remarks),
                 viewer.ts (ties all of the picture together), orbitCamera.ts, modelScene.ts, guides.ts (grid, axes),
+                lighting.ts,
                 commands.ts (toolbar and keys), navigation.ts, viewCube.ts, dev/ (page without VS Code);
                 later picking, palettes, annotations, compare, section, tree
 schemas/        notes.schema.json

@@ -130,3 +130,11 @@ what, why, and which packages it affects.
 - **Remarks of the parsers are shown** at the bottom of the viewer, closed at first.
 - **The same model can be open in several tabs.** They share the host, but each has its own
   camera.
+
+## 2026-12-25: Light and outlines
+
+- **Two soft gradients instead of a lamp.** With one lamp near the camera, the slope of a
+  gusset and the base next to it had the same shade (difference 0.7 of 100; 1 is hardly
+  visible). Now brightness changes from top to bottom and tint from left to right, relative
+  to the camera. A test compares the faces of the bracket in six views; the smallest
+  difference is 5.
