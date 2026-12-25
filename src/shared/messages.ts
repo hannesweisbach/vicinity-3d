@@ -1,7 +1,6 @@
 // Messages between the parts of the extension. Host ↔ webview use `postMessage`. The MCP
 // server and the host talk through a local socket, one JSON object per line.
 import type { ModelDoc, Vec3 } from '../core/model.ts';
-import type { ModelFormat } from './formats.ts';
 import type { Camera, NotesChange, NotesFile } from './notesFile.ts';
 
 export type ViewName = 'iso' | 'top' | 'bottom' | 'front' | 'back' | 'left' | 'right';
@@ -20,8 +19,6 @@ export interface ScreenshotOptions {
 }
 
 export type HostToWebview =
-	/** The first message: what is being opened. `format` is missing if the extension does not know it. */
-	| { type: 'file'; name: string; format?: ModelFormat; size: number }
 	/** The model is still loading; `text` says what is happening. */
 	| { type: 'progress'; text: string }
 	/** A new model, or a new version of it. Ends `progress` and removes a `problem`. */

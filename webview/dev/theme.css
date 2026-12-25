@@ -14,6 +14,7 @@
 	--vscode-inputOption-activeBackground: #2489db82;
 	--vscode-button-foreground: #ffffff;
 	--vscode-button-background: #0078d4;
+	--vscode-inputValidation-errorBorder: #be1100;
 }
 
 :root.light {
@@ -29,4 +30,5 @@
 	--vscode-inputOption-activeBackground: #bed6ed;
 	--vscode-button-foreground: #ffffff;
 	--vscode-button-background: #005fb8;
+	--vscode-inputValidation-errorBorder: #be1100;
 }
