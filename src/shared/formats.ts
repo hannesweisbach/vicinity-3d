@@ -1,4 +1,4 @@
-/** File formats that the viewer opens. */
+/** File formats that can be read. */
 export type ModelFormat = 'step' | 'stl' | 'obj' | 'gltf' | 'dxf';
 
 const FORMAT_BY_EXTENSION: ReadonlyMap<string, ModelFormat> = new Map([
@@ -11,7 +11,11 @@ const FORMAT_BY_EXTENSION: ReadonlyMap<string, ModelFormat> = new Map([
 	['dxf', 'dxf'],
 ]);
 
-export const MODEL_EXTENSIONS: readonly string[] = [...FORMAT_BY_EXTENSION.keys()];
+/** Can be read, but is not offered to users yet. See `docs/plan/22-gltf.md`. */
+const POSTPONED: ModelFormat = 'gltf';
+
+/** Extensions of the files that the viewer opens. */
+export const MODEL_EXTENSIONS: readonly string[] = [...FORMAT_BY_EXTENSION].filter(([, format]) => format !== POSTPONED).map(([extension]) => extension);
 
 /** Returns the format for a file name or path, or undefined if it is not supported. */
 export function formatOf(fileName: string): ModelFormat | undefined {
