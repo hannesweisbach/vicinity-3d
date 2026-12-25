@@ -87,3 +87,36 @@ what, why, and which packages it affects.
   would make Windows send the user's login there.
 - **`companions` also lists missing files** (a change to `model.ts`), because an exporter
   may write them after the model.
+
+## 2026-12-25: Renderer (package 06)
+
+- **An own camera instead of `OrbitControls`** of three.js. It switches between
+  perspective and parallel projection without a jump, has exact top and bottom views, zooms
+  towards the surface under the pointer and not through it, and can be tested without a
+  browser.
+- **Front, right and top depend on the up axis.** With Z up, the front looks along +Y, as
+  in CAD. With Y up, the front faces +Z, as glTF defines.
+- **A named view also shows the whole model.** Tools and the MCP interface can rely on it.
+- **Two soft gradients instead of a lamp.** With one lamp near the camera, the slope of a
+  gusset and the base next to it had the same shade (difference 0.7 of 100; 1 is hardly
+  visible). Now brightness changes from top to bottom and tint from left to right, relative
+  to the camera. A test compares the faces of the bracket in six views; the smallest
+  difference is 5.
+- **Edges are on by default and can be switched off** (key E), as in other CAD programs. They
+  are dark on surfaces and bright in a wireframe.
+- **Outlines of a mesh are only a drawing.** `creasesOf` finds the lines where triangles meet
+  at more than 31 degrees. They have no `ref`, because package 10 does the real recognition.
+  Its edges replace them without a change in the viewer. The limit hides the strips of small
+  round holes from OpenSCAD, and also slopes of 30 degrees or less; the light still shows
+  those.
+- **Wireframe means the edges of the model.** Parts whose edges are not known also show their
+  triangles, faint, so that the outlines stand out.
+- **Axes start at zero,** or at the corner of the model if zero is more than two model sizes
+  away. The status line then says where they start. Inside the model they are faint.
+- **Numbers always have a decimal point,** also on a computer with other settings. They
+  match the source files, and "0,1, 0, 0" could not be read.
+- **Keys work without clicking into the viewer first,** except while the user types.
+- **The view cube is made of HTML buttons,** so tooltips and clicks need no extra code. The
+  Tab key skips it, because the toolbar has the same views.
+- **Browser tests run in installed browsers,** not in one that is downloaded. They need
+  version 128 or newer, like the bundle.
