@@ -240,6 +240,15 @@ test('wrong normals and colours are reported and do not hide the geometry', asyn
 	]);
 });
 
+test('damaged colours are reported and do not hide the geometry', async () => {
+	for (const factor of [[1, 'x', 0, 1], [1, 0, 0], 'red', [1, null, 0, 1]]) {
+		const model = await parse(boxWith((json) => (json.materials[0].pbrMetallicRoughness.baseColorFactor = factor)));
+		assertVolume(model, VOLUME);
+		assert.equal(model.bodies[0]?.color, undefined);
+		assert.deepEqual(model.warnings, ['Some colours in this file are damaged and are not shown.']);
+	}
+});
+
 test('what is left out is reported', async () => {
 	const model = await parse(boxWith((json) => {
 		const [primitive] = json.meshes[0].primitives;

@@ -24,7 +24,7 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 	const root = (await new WebIO().readJSON({ json: data, resources })).getRoot();
 
 	const meshes = root.listMeshes();
-	const colors = (json.materials ?? []).map(colorOf);
+	const colors = (json.materials ?? []).map((material) => colorOf(material, model));
 	const materials = new Map(root.listMaterials().map((material, i) => [material, { name: material.getName(), ...colors[i] }]));
 	const shapes = new Map<Primitive, Map<string, number | undefined>>();
 	let count = 0;
@@ -317,12 +317,17 @@ function paintOf({ pbrMetallicRoughness, extensions }: GLTF.IMaterial): { factor
 		: { factor: pbrMetallicRoughness?.baseColorFactor, hasTexture: pbrMetallicRoughness?.baseColorTexture !== undefined };
 }
 
-function colorOf(material: GLTF.IMaterial): { color?: string; opacity?: number } {
+function colorOf(material: GLTF.IMaterial, model: ModelBuilder): { color?: string; opacity?: number } {
 	const { factor, hasTexture } = paintOf(material);
 	if (!factor && hasTexture) {
 		return {};
 	}
-	const [red = 1, green = 1, blue = 1, alpha = 1] = factor ?? [];
+	const values = factor ?? [1, 1, 1, 1];
+	if (!Array.isArray(values) || values.length !== 4 || !values.every(Number.isFinite)) {
+		model.warn('Some colours in this file are damaged and are not shown.');
+		return {};
+	}
+	const [red = 1, green = 1, blue = 1, alpha = 1] = values;
 	return { color: linearToHex([red, green, blue]), ...(material.alphaMode === 'BLEND' && { opacity: alpha }) };
 }
 

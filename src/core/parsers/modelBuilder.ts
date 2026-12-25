@@ -76,7 +76,7 @@ export class ModelBuilder {
 			shape,
 			placement: [...placement.slice(0, 12), ...position, 1],
 			...(color !== undefined && { color }),
-			...(opacity !== undefined && opacity < 1 && { opacity }),
+			...(opacity !== undefined && opacity < 1 && { opacity: Math.max(0, opacity) }),
 		}) - 1;
 	}
 
