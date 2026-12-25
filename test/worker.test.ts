@@ -54,7 +54,14 @@ describe('worker for reading models', () => {
 	});
 
 	test('an error reaches the caller, and the next file works', async () => {
-		const model = JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'gone.bin', byteLength: 1 }] });
+		const model = JSON.stringify({
+			asset: { version: '2.0' },
+			nodes: [{ mesh: 0 }],
+			meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+			accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+			bufferViews: [{ buffer: 0, byteLength: 36 }],
+			buffers: [{ uri: 'gone.bin', byteLength: 36 }],
+		});
 		await assert.rejects(loader.load(await write('a.gltf', model)), (error) => {
 			assert.ok(error instanceof ModelError);
 			assert.match(error.message, /gone.bin/);

@@ -135,6 +135,52 @@ test('materials become bodies, and transparency needs the blend mode', async () 
 	assert.deepEqual(model.warnings, ['Textures are not shown.']);
 });
 
+test('data that only an animation needs may be missing or damaged', async () => {
+	const model = await parse(boxWith((json) => {
+		json.buffers.unshift({ uri: 'gone.bin', byteLength: 99 });
+		json.bufferViews.forEach((view: any) => view.buffer++);
+		json.bufferViews.unshift({ buffer: 0, byteLength: 99 }, { buffer: 77, byteLength: 1e9 });
+		json.accessors.forEach((accessor: any) => (accessor.bufferView += 2));
+		json.accessors.unshift({ bufferView: 0, componentType: 5126, count: 1e9, type: 'VEC4' }, { bufferView: 1, componentType: 1, count: 1, type: 'VEC3' });
+		const [primitive] = json.meshes[0].primitives;
+		Object.assign(primitive, { attributes: { POSITION: 2, TANGENT: 0 }, indices: 3 });
+		json.animations = [{ channels: [], samplers: [{ input: 0, output: 1 }] }];
+	}));
+	assertVolume(model, VOLUME);
+	assert.deepEqual(model.companions, ['box.bin']);
+	assert.deepEqual(model.warnings, ['Animations are not played.']);
+});
+
+test('reads data of which only the differences are stored', async () => {
+	// Four corners at zero, and three of them are then replaced. The first 4 bytes belong to nobody.
+	const bin = new Uint8Array([9, 9, 9, 9, 1, 2, 3, 9, ...new Uint8Array(new Float32Array([2, 0, 0, 2, 3, 0, 0, 3, 0]).buffer)]);
+	const change = (json: any) => {
+		json.bufferViews = [{ buffer: 0, byteOffset: 4, byteLength: 3 }, { buffer: 0, byteOffset: 8, byteLength: 36 }];
+		json.accessors = [{ componentType: 5126, count: 4, type: 'VEC3', byteOffset: 4, sparse: { count: 3, indices: { bufferView: 0, componentType: 5121 }, values: { bufferView: 1 } } }];
+		json.meshes[0].primitives = [{ attributes: { POSITION: 0 }, mode: 6 }];
+		json.nodes[0].translation = [0, 0, 0];
+	};
+	const model = await parse(boxWith(change, { bin }));
+	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
+	assert.equal(trianglesOf(model), 2);
+	await assertFails(boxWith((json) => (change(json), (json.accessors[0].sparse.count = 4)), { bin }), /lies outside of its data/);
+});
+
+test('wrong normals and colours are reported and do not hide the geometry', async () => {
+	const model = await parse(boxWith((json) => {
+		const [primitive] = json.meshes[0].primitives;
+		primitive.attributes.NORMAL = 9;
+		primitive.material = 9;
+		json.meshes[0].primitives.push({ attributes: {} });
+	}));
+	assertVolume(model, VOLUME);
+	assert.deepEqual(model.warnings, [
+		'Some normals in this file are damaged. Those parts are shown without smooth shading.',
+		'A part uses a colour that does not exist in the file.',
+		'A part without coordinates is not shown.',
+	]);
+});
+
 test('what is left out is reported', async () => {
 	const model = await parse(boxWith((json) => {
 		const [primitive] = json.meshes[0].primitives;
@@ -163,9 +209,19 @@ test('broken files name the problem', async () => {
 		[/version|glTF 1.0/, (json) => (json.asset.version = '1.0')],
 		[/lies outside of its data/, (json) => (json.bufferViews[0].byteLength = 1e6)],
 		[/lies outside of its data/, (json) => (json.accessors[0].count = 25)],
-		[/lies outside of its data/, (json) => (json.accessors[1].componentType = 99)],
+		[/form that is not allowed/, (json) => (json.accessors[1].componentType = 99)],
+		[/lies outside of its data/, (json) => (json.accessors[0].componentType = 99)],
 		[/damaged or too large/, (json) => (json.meshes = [{ name: 'Box' }])],
 		[/corner that does not exist/, (json) => (json.accessors[0].count = 3)],
+		[/mesh that does not exist/, (json) => (json.nodes[0].mesh = 7)],
+		[/mesh that does not exist/, (json) => json.nodes.push({ mesh: -1 })],
+		[/data that does not exist/, (json) => (json.meshes[0].primitives[0].indices = 9)],
+		[/data that does not exist/, (json) => (json.meshes[0].primitives[0].attributes.POSITION = 9)],
+		[/data that does not exist/, (json) => (json.accessors[0].bufferView = 9)],
+		[/data that does not exist/, (json) => (json.bufferViews[0].buffer = 9)],
+		[/form that is not allowed/, (json) => (json.meshes[0].primitives[0].indices = 0)],
+		[/form that is not allowed/, (json) => (json.meshes[0].primitives[0].attributes.POSITION = 1)],
+		[/form that is not allowed/, (json) => (json.meshes[0].primitives[0].mode = 7)],
 		[/node that does not exist/, (json) => (json.nodes[0].children = [7])],
 		[/belongs to several others/, (json) => (json.nodes[0].children = [0])],
 		[/no triangles/, (json) => delete json.nodes[0].mesh],

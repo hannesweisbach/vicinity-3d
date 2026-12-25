@@ -16,8 +16,9 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 	const model = new ModelBuilder();
 	checkSupport(json, model);
 	checkNodes(json);
-	const resources = await readBuffers(json, binary, input, model);
-	const root = (await new WebIO().readJSON({ json: geometryOnly(json), resources })).getRoot();
+	const geometry = geometryOnly(json, model);
+	const resources = await readBuffers(geometry, binary, input, model);
+	const root = (await new WebIO().readJSON({ json: geometry, resources })).getRoot();
 
 	const colors = (json.materials ?? []).map(colorOf);
 	const materials = new Map(root.listMaterials().map((material, i) => [material, { name: material.getName(), ...colors[i] }]));
@@ -133,13 +134,16 @@ function checkSupport(json: GLTF.IGLTF, model: ModelBuilder): void {
 }
 
 /** The nodes must form trees. The library drops connections that do not fit without an error, and parts would be missing. */
-function checkNodes({ nodes = [], scenes = [] }: GLTF.IGLTF): void {
+function checkNodes({ nodes = [], scenes = [], meshes = [] }: GLTF.IGLTF): void {
 	const parents = new Uint32Array(nodes.length);
 	const children = nodes.flatMap((node) => node.children ?? []);
 	const roots = scenes.flatMap((scene) => scene.nodes ?? []);
 	const exists = (index: number) => Number.isInteger(index) && index in nodes;
 	if (![...children, ...roots].every(exists)) {
 		throw new ModelError('The file is damaged: it uses a node that does not exist.');
+	}
+	if (nodes.some(({ mesh }) => mesh !== undefined && !meshes[mesh])) {
+		throw new ModelError('The file is damaged: it uses a mesh that does not exist.');
 	}
 	children.forEach((child) => parents[child]!++);
 	if (parents.some((parentCount) => parentCount > 1) || roots.some((node) => parents[node] !== 0)) {
@@ -180,13 +184,18 @@ const COMPONENTS = new Map([['SCALAR', 1], ['VEC2', 2], ['VEC3', 3], ['VEC4', 4]
 function checkRanges({ buffers = [], bufferViews = [], accessors = [] }: GLTF.IGLTF): void {
 	const fits = (offset: number, length: number, available = 0) => offset >= 0 && length >= 0 && offset + length <= available;
 	const areViewsComplete = bufferViews.every((view) => fits(view.byteOffset ?? 0, view.byteLength, buffers[view.buffer]?.byteLength));
-	const areAccessorsComplete = accessors.every(({ bufferView, byteOffset = 0, componentType, type, count }) => {
-		if (bufferView === undefined) {
-			return true;
-		}
-		const view = bufferViews[bufferView];
+	const areAccessorsComplete = accessors.every(({ bufferView, byteOffset = 0, componentType, type, count, sparse }) => {
+		const hasElements = (from: number, start: number, elementCount: number, elementBytes: number) => {
+			const view = bufferViews[from];
+			return fits(start, Math.max(0, (elementCount - 1) * (view?.byteStride ?? elementBytes) + elementBytes), view?.byteLength);
+		};
 		const elementBytes = (COMPONENT_BYTES.get(componentType) ?? NaN) * (COMPONENTS.get(type) ?? NaN);
-		return fits(byteOffset, (count - 1) * (view?.byteStride ?? elementBytes) + elementBytes, view?.byteLength);
+		return (
+			(bufferView === undefined || hasElements(bufferView, byteOffset, count, elementBytes)) &&
+			(!sparse ||
+				(hasElements(sparse.indices.bufferView, sparse.indices.byteOffset ?? 0, sparse.count, COMPONENT_BYTES.get(sparse.indices.componentType) ?? NaN) &&
+					hasElements(sparse.values.bufferView, sparse.values.byteOffset ?? 0, sparse.count, elementBytes)))
+		);
 	});
 	if (!areViewsComplete || !areAccessorsComplete) {
 		throw new ModelError('The file is damaged: a part of the geometry lies outside of its data.');
@@ -201,27 +210,103 @@ function decodePath(uri: string): string {
 	}
 }
 
+/**
+ * The used entries of a list in the file, with new numbers. The library reads all entries it
+ * gets, so data that is missing or damaged would cause errors even if only an animation needs it.
+ */
+class Used<T> {
+	readonly list: T[] = [];
+	readonly #source: T[];
+	readonly #numbers = new Map<number, number>();
+	readonly #copy: (entry: T) => T;
+
+	/** @param copy Returns the entry with the new numbers of everything that it uses itself. */
+	constructor(source: T[] | undefined, copy: (entry: T) => T) {
+		this.#source = source ?? [];
+		this.#copy = copy;
+	}
+
+	add(index: number): number {
+		const known = this.#numbers.get(index);
+		if (known !== undefined) {
+			return known;
+		}
+		const entry = this.#source[index];
+		if (!entry) {
+			throw new ModelError('The file is damaged: it uses data that does not exist.');
+		}
+		const number = this.list.push(this.#copy(entry)) - 1;
+		this.#numbers.set(index, number);
+		return number;
+	}
+}
+
 /** Leaves out everything that is not needed, so that it cannot cause errors either. */
-function geometryOnly(json: GLTF.IGLTF): GLTF.IGLTF {
-	const { asset, scene, scenes, buffers, bufferViews, accessors, meshes, materials, nodes } = json;
+function geometryOnly(json: GLTF.IGLTF, model: ModelBuilder): GLTF.IGLTF {
+	const { asset, scene, scenes, meshes, materials, nodes } = json;
+	const buffers = new Used(json.buffers, (buffer) => buffer);
+	const views = new Used(json.bufferViews, (view) => ({ ...view, buffer: buffers.add(view.buffer) }));
+	const accessors = new Used(json.accessors, ({ bufferView, sparse, ...accessor }) => ({
+		...accessor,
+		...(bufferView !== undefined && { bufferView: views.add(bufferView) }),
+		// Without a start of their own, the library would use the one of the accessor.
+		...(sparse && {
+			sparse: {
+				count: sparse.count,
+				indices: { byteOffset: 0, ...sparse.indices, bufferView: views.add(sparse.indices.bufferView) },
+				values: { byteOffset: 0, ...sparse.values, bufferView: views.add(sparse.values.bufferView) },
+			},
+		}),
+	}));
+	const [unsigned, vector] = [new Set([5121, 5123, 5125]), 'VEC3'];
+
+	const usePrimitive = ({ attributes: { POSITION, NORMAL }, indices, material, mode = 4 }: GLTF.IMeshPrimitive): GLTF.IMeshPrimitive[] => {
+		if (POSITION === undefined) {
+			model.warn('A part without coordinates is not shown.');
+			return [];
+		}
+		const position = json.accessors?.[POSITION];
+		const order = indices === undefined ? undefined : json.accessors?.[indices];
+		if ((position && position.type !== vector) || (order && (order.type !== 'SCALAR' || !unsigned.has(order.componentType))) || ![0, 1, 2, 3, 4, 5, 6].includes(mode)) {
+			throw new ModelError('The file is damaged: the triangles of a part are stored in a form that is not allowed.');
+		}
+		// The geometry is complete without normals and colours.
+		const normal = NORMAL === undefined ? undefined : json.accessors?.[NORMAL];
+		const hasNormals = normal?.type === vector && normal.count === position?.count;
+		if (NORMAL !== undefined && !hasNormals) {
+			model.warn('Some normals in this file are damaged. Those parts are shown without smooth shading.');
+		}
+		const hasMaterial = material !== undefined && materials?.[material] !== undefined;
+		if (material !== undefined && !hasMaterial) {
+			model.warn('A part uses a colour that does not exist in the file.');
+		}
+		return [{
+			attributes: { POSITION: accessors.add(POSITION), ...(NORMAL !== undefined && hasNormals && { NORMAL: accessors.add(NORMAL) }) },
+			...(indices !== undefined && { indices: accessors.add(indices) }),
+			...(hasMaterial && { material }),
+			mode,
+		}];
+	};
+	const usedMeshes = new Used(meshes, ({ name, primitives }) => ({ ...(name !== undefined && { name }), primitives: primitives.flatMap(usePrimitive) }));
+	const usedNodes = nodes?.map(({ name, children, mesh, matrix, translation, rotation, scale }) => ({
+		name,
+		children,
+		...(mesh !== undefined && { mesh: usedMeshes.add(mesh) }),
+		matrix,
+		translation,
+		rotation,
+		scale,
+	}));
 	return {
 		asset,
 		scene,
 		scenes,
-		buffers,
-		bufferViews,
-		accessors,
-		meshes: meshes?.map(({ name, primitives }) => ({
-			name,
-			primitives: primitives.map(({ attributes: { POSITION, NORMAL }, indices, material, mode }) => ({
-				attributes: { ...(POSITION !== undefined && { POSITION }), ...(NORMAL !== undefined && { NORMAL }) },
-				indices,
-				material,
-				mode,
-			})),
-		})),
+		nodes: usedNodes,
+		meshes: usedMeshes.list,
 		materials: materials?.map(({ name }) => ({ name })),
-		nodes: nodes?.map(({ name, children, mesh, matrix, translation, rotation, scale }) => ({ name, children, mesh, matrix, translation, rotation, scale })),
+		accessors: accessors.list,
+		bufferViews: views.list,
+		buffers: buffers.list,
 	} as GLTF.IGLTF;
 }
 
@@ -241,16 +326,13 @@ function meshOf(primitive: Primitive, model: ModelBuilder): RawMesh | undefined 
 		model.warn(mode === points ? 'Points are not shown.' : 'Lines are not shown.');
 		return undefined;
 	}
-	const position = primitive.getAttribute('POSITION');
-	if (!position) {
-		return undefined;
-	}
+	const position = primitive.getAttribute('POSITION') as Accessor;
 	const normal = primitive.getAttribute('NORMAL');
 	const indices = primitive.getIndices();
 	const order = indices ? Uint32Array.from(indices.getArray() ?? []) : new Uint32Array(position.getCount()).map((_, i) => i);
 	return {
 		positions: valuesOf(position),
-		normals: normal?.getCount() === position.getCount() ? valuesOf(normal) : undefined,
+		normals: normal ? valuesOf(normal) : undefined,
 		indices: mode === triangles ? order : listOf(order, mode),
 	};
 }
