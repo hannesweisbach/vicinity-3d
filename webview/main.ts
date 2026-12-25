@@ -9,7 +9,8 @@ import { Viewer } from './viewer.ts';
 /** VS Code keeps this while the tab is hidden, and after a restart. */
 interface SavedState {
 	camera: Camera;
-	options: ViewerOptions;
+	/** Options that were added later are missing in the state of an older version. */
+	options: Partial<ViewerOptions>;
 }
 
 declare function acquireVsCodeApi(): {
@@ -34,8 +35,8 @@ function show(model: ModelDoc): void {
 	viewer = created;
 	viewer.setModel(model);
 	if (saved) {
-		for (const name of ['perspective', 'grid', 'axes', 'wireframe'] as const) {
-			viewer.setOption(name, saved.options[name]);
+		for (const name of ['perspective', 'grid', 'axes', 'edges', 'wireframe'] as const) {
+			viewer.setOption(name, saved.options[name] ?? viewer.options[name]);
 		}
 		viewer.camera = saved.camera;
 	}

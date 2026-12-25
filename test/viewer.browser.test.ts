@@ -168,6 +168,7 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 
 	test('faces with different directions have different shades', async () => {
 		const page = await open('bracket-fine.stl');
+		await page.keyboard.press('e');
 		// One point on each face, where no other part hides it.
 		const points = {
 			front: [12, -30, 3], back: [15, 30, 45], top: [12, -22, 8], bottom: [12, -22, 0],
@@ -194,6 +195,28 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 				});
 			});
 		}
+	});
+
+	test('outlines separate the faces of a mesh and can be switched off', async () => {
+		const page = await open('bracket-fine.stl');
+		await page.keyboard.press('g');
+		await page.keyboard.press('a');
+		// Between the slope of a gusset and its side, and in the middle of the base.
+		const [edge, plain]: Vec3[] = [[33, 9.5, 20.5], [12, -22, 8]];
+		const brightness = async (point: Vec3) => {
+			const [x, y] = placeOf(await cameraOf(page), point);
+			const around = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [x + dx / WIDTH, y + dy / HEIGHT]));
+			return Math.min(...(await pixels(page, around)).map((color) => Math.max(...color.slice(0, 3))));
+		};
+		assert.ok((await brightness(edge as Vec3)) < 60);
+		assert.ok((await brightness(plain as Vec3)) > 100);
+		await button(page, 'Edges').click();
+		assert.ok((await brightness(edge as Vec3)) > 80);
+		// In a wireframe they are bright, because the background is dark.
+		await page.keyboard.press('w');
+		const [x, y] = placeOf(await cameraOf(page), edge as Vec3);
+		const around = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [x + dx / WIDTH, y + dy / HEIGHT]));
+		assert.ok((await pixels(page, around)).some((color) => Math.max(...color.slice(0, 3)) > 150));
 	});
 
 	test('mouse and keyboard move the camera', async () => {
@@ -324,14 +347,14 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 	test('every control has a tooltip and works with the keyboard', async () => {
 		const page = await open('box');
 		const titles = await page.evaluate<string[]>('[...document.querySelectorAll("button")].map((button) => button.title)');
-		assert.equal(titles.length, 12 + 6);
+		assert.equal(titles.length, 13 + 6);
 		assert.ok(titles.every((title) => title.length > 5));
 		const reached: string[] = [];
-		for (let i = 0; i < 13; i++) {
+		for (let i = 0; i < 14; i++) {
 			await page.keyboard.press('Tab');
 			reached.push(await page.evaluate('document.activeElement.textContent || document.activeElement.localName'));
 		}
-		assert.deepEqual(reached, ['canvas', 'Iso', 'Top', 'Bottom', 'Front', 'Back', 'Left', 'Right', 'Fit', 'Perspective', 'Grid', 'Axes', 'Wireframe']);
+		assert.deepEqual(reached, ['canvas', 'Iso', 'Top', 'Bottom', 'Front', 'Back', 'Left', 'Right', 'Fit', 'Perspective', 'Grid', 'Axes', 'Edges', 'Wireframe']);
 		await page.keyboard.press('Enter');
 		assert.equal(await button(page, 'Wireframe').getAttribute('aria-pressed'), 'true');
 	});

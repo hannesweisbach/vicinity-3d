@@ -138,3 +138,11 @@ what, why, and which packages it affects.
   visible). Now brightness changes from top to bottom and tint from left to right, relative
   to the camera. A test compares the faces of the bracket in six views; the smallest
   difference is 5.
+- **Edges are on by default and can be switched off** (key E), as in other CAD programs. They
+  are dark on surfaces and bright in a wireframe.
+- **Outlines of a mesh are only a drawing.** `creasesOf` finds the lines where triangles meet
+  at more than 31 degrees. They have no `ref`, because package 10 does the real recognition.
+  Its edges replace them without a change in the viewer. The limit hides the strips of small
+  round holes from OpenSCAD, and also slopes of 30 degrees or less; the light still shows
+  those.
+- **The triangles in a wireframe are faint,** so that the outlines stand out.

@@ -19,7 +19,7 @@ function view(name: ViewName, label: string, key: string): Command {
 	return { label, title, key, group: 'view', run: (viewer) => viewer.setView(name) };
 }
 
-function toggle(name: 'grid' | 'axes' | 'wireframe', label: string, title: string, key: string): Command {
+function toggle(name: 'grid' | 'axes' | 'edges' | 'wireframe', label: string, title: string, key: string): Command {
 	return {
 		label,
 		title,
@@ -49,6 +49,7 @@ export const COMMANDS: readonly Command[] = [
 	},
 	toggle('grid', 'Grid', 'Grid below the model', 'g'),
 	toggle('axes', 'Axes', 'X, Y and Z axis', 'a'),
+	toggle('edges', 'Edges', 'Outlines of the faces', 'e'),
 	toggle('wireframe', 'Wireframe', 'Edges without surfaces', 'w'),
 ];
 

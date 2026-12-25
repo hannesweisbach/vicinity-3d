@@ -15,6 +15,7 @@ webview (three.js) ◄─ geometry          └─ reads model and notes itself,
 
 ```
 src/core/       model.ts, loadModel.ts (file → ModelDoc and hash), parsers/{step,stl,obj,gltf,dxf}.ts,
+                creases.ts (outlines of a mesh, only for drawing),
                 segment.ts, vicinity.ts, notes.ts, reanchor.ts, measure.ts
 src/shared/     messages.ts (host ↔ webview, host ↔ MCP), notesFile.ts (format of the notes)
 src/extension/  extension.ts, editorProvider.ts (tabs), modelHost.ts (one open file: load, reload, tell

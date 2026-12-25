@@ -157,10 +157,12 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 		assert.equal(saved.camera.projection, 'orthographic');
 		await tab.close();
 		await writeFile(file, await fixture('bracket-coarse.stl'));
-		const again = await show(host, { saved });
+		// The state can come from an older version that did not have every option.
+		const { edges: _, ...options } = saved.options;
+		const again = await show(host, { saved: { ...saved, options } });
 		await hasSize(again, '80 × 60 × 58');
 		await again.page.waitForTimeout(200);
-		assert.deepEqual(again.saved?.options, { perspective: false, grid: true, axes: false, wireframe: true });
+		assert.deepEqual(again.saved?.options, { perspective: false, grid: true, axes: false, edges: true, wireframe: true });
 		for (const name of ['position', 'target', 'up'] as const) {
 			again.saved.camera[name].forEach((value, i) => assert.ok(Math.abs(value - (saved.camera[name][i] ?? NaN)) < 1e-9, name));
 		}

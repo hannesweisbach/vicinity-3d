@@ -15,6 +15,8 @@ export interface ViewerOptions {
 	perspective: boolean;
 	grid: boolean;
 	axes: boolean;
+	/** Outlines of the faces. A wireframe always shows them. */
+	edges: boolean;
 	wireframe: boolean;
 }
 
@@ -41,7 +43,7 @@ export class Viewer {
 	readonly #cameras = { perspective: new PerspectiveCamera(FIELD_OF_VIEW), orthographic: new OrthographicCamera() };
 
 	readonly #orbit = new OrbitCamera();
-	#options: ViewerOptions = { perspective: true, grid: true, axes: true, wireframe: false };
+	#options: ViewerOptions = { perspective: true, grid: true, axes: true, edges: true, wireframe: false };
 	#model: ModelDoc | undefined;
 	#parts: ModelScene | undefined;
 	#guides: { grid: LineSegments; axes: LineSegments } | undefined;
@@ -104,8 +106,8 @@ export class Viewer {
 		const { min, max } = model.bounds;
 		this.#origin.set(...min).add(new Vector3(...max)).multiplyScalar(0.5);
 		const foreground = getComputedStyle(this.element).color;
-		this.#parts = new ModelScene(model, this.#origin, { surface: '#9fb0c3', edge: foreground });
-		this.#parts.setWireframe(this.#options.wireframe);
+		this.#parts = new ModelScene(model, this.#origin, { surface: '#9fb0c3', edge: '#11161c', wire: foreground });
+		this.#parts.show(this.#options);
 		this.#guides = { grid: createGrid(model.bounds, model.up, this.#origin, foreground), axes: createAxes(model.bounds, this.#origin) };
 		this.#scene.add(this.#parts.group, this.#guides.grid, this.#guides.axes);
 		if (isFirst) {
@@ -131,7 +133,7 @@ export class Viewer {
 	setOption(name: keyof ViewerOptions, value: boolean): void {
 		this.#options = { ...this.#options, [name]: value };
 		this.#orbit.projection = this.#options.perspective ? 'perspective' : 'orthographic';
-		this.#parts?.setWireframe(this.#options.wireframe);
+		this.#parts?.show(this.#options);
 		this.#changed();
 	}
 
