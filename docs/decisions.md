@@ -108,3 +108,25 @@ what, why, and which packages it affects.
   Tab key skips it, because the toolbar has the same views.
 - **Browser tests run in installed browsers,** not in one that is downloaded. They need
   version 128 or newer, like the bundle.
+
+## 2026-12-25: Editor and automatic reload (package 07)
+
+- **No file watcher.** The plan was to watch the folder. In a test, a watcher reported nothing
+  after its folder was deleted and created again, which is what many build scripts do.
+  Watchers also miss changes on network drives, in WSL and in containers, and in the target
+  of a link. Instead, the host compares date and size of the model and its companions four
+  times a second, but only while a tab shows the model.
+- **A change stops the current loading at once.** It may have read half of the old and half
+  of the new file. Some formats, such as OBJ, do not show that they are cut off.
+- **Files above 300 MB are only loaded after a click.** A click on *Load anyway* or *Reload*
+  also counts for later versions of the file, until the tab is closed.
+- **The page of a hidden tab is not kept** (`retainContextWhenHidden` is off). Each page needs
+  memory on the graphics card, and browsers allow only a few at once. Camera and switches are
+  saved, and the host still has the model.
+- **The message `file` was removed** from `messages.ts`. The page already contains the name,
+  and nothing else used it.
+- **The message `problem` has an `action`,** the label of its button. Without it, there is no
+  button, for example for a version from Git, which is not a file on disk.
+- **Remarks of the parsers are shown** at the bottom of the viewer, closed at first.
+- **The same model can be open in several tabs.** They share the host, but each has its own
+  camera.
