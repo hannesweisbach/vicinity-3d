@@ -65,6 +65,18 @@ test('parts are placed by all nodes above them and share their shape', async () 
 	assertVolume(model, 2 * VOLUME);
 });
 
+test('every part without a name gets a number of its own', async () => {
+	const model = await parse(boxWith((json) => {
+		delete json.meshes[0].name;
+		json.nodes = [{ children: [1, 2] }, { mesh: 0 }, { children: [3] }, { mesh: 0, children: [4] }, { mesh: 0 }];
+	}));
+	const leaf = (name: string, body: number) => ({ name, children: [], bodies: [body] });
+	assert.deepEqual(model.tree, [
+		{ name: 'box 1', bodies: [], children: [leaf('box 2', 0), { name: 'box 3', children: [leaf('box 4', 2)], bodies: [1] }] },
+	]);
+	assert.deepEqual(model.bodies.map((body) => body.name), ['box 2', 'box 3', 'box 4']);
+});
+
 test('scaling and mirroring change the shape and keep the outside outside', async () => {
 	const normals = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]].flatMap((normal) => [normal, normal, normal, normal]).flat();
 	const bin = new Uint8Array([...buffer, ...new Uint8Array(new Float32Array(normals).buffer)]);

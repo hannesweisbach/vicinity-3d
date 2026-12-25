@@ -34,13 +34,14 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 		const matrix = multiply(parent, matrixOf(node));
 		const mesh = node.mesh === undefined ? undefined : meshes[node.mesh];
 		const name = node.name || mesh?.getName() || '';
+		// A group gets its number before its children do. Otherwise it would share one with the last of them.
+		const title = name || (mesh || (node.children ?? []).length > 1 ? `${baseName(input.name)} ${++count}` : '');
 		const bodies: number[] = [];
 		const position = mesh && splitMatrix(matrix);
 		if (mesh && !position) {
 			model.warn('Parts that are scaled to nothing are not shown.');
 		}
 		if (mesh && position) {
-			const title = name || `${baseName(input.name)} ${++count}`;
 			for (const primitive of mesh.listPrimitives()) {
 				// Parts with the same scaling share one shape.
 				const known = shapes.get(primitive) ?? new Map<string, number | undefined>();
@@ -63,7 +64,7 @@ export async function parseGltf(input: ParserInput): Promise<ModelDoc> {
 		if (bodies.length === 0 && (children.length === 0 || (children.length === 1 && !name))) {
 			return children;
 		}
-		return [{ name: name || `${baseName(input.name)} ${count}`, children, bodies }];
+		return [{ name: title, children, bodies }];
 	};
 
 	const isChild = new Set(nodes.flatMap((node) => node.children ?? []));
