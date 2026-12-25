@@ -33,8 +33,10 @@ export function decodeText(bytes: Uint8Array): string {
 	} catch {
 		// Not UTF-8, or too large for a text.
 	}
+	// Only the UTF-8 decoder removes a byte order mark. As text, it would hide the first word of the file.
+	const hasMark = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 	try {
-		return new TextDecoder('windows-1252').decode(bytes);
+		return new TextDecoder('windows-1252').decode(hasMark ? bytes.subarray(3) : bytes);
 	} catch {
 		throw new ModelError('This text file is too large. Export the model in a binary format, for example binary STL or GLB.');
 	}

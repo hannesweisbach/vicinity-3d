@@ -29,6 +29,9 @@ const UNSUPPORTED = new Map([
 	['surf', 'free-form surfaces'],
 ]);
 
+/** Elements of the format that do not matter here, or only belong to one of the unsupported ones. */
+const IGNORED = new Set(['', 'g', 's', 'vt', 'vp', 'cstype', 'deg', 'bmat', 'step', 'parm', 'trim', 'hole', 'scrv', 'sp', 'end', 'con', 'mg', 'bevel', 'c_interp', 'd_interp', 'lod', 'shadow_obj', 'trace_obj', 'ctech', 'stech', 'maplib', 'usemap']);
+
 /** OBJ has no units and does not say which axis is up. Like all CAD formats here, it is shown with Z up. */
 export async function parseObj({ name, bytes, readCompanion }: ParserInput): Promise<ModelDoc> {
 	if (bytes.subarray(0, 1000).includes(0)) {
@@ -48,6 +51,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 	let material = '';
 	let piece: Piece | undefined;
 	const crossing = { count: 0, first: 0 };
+	const unknown = { count: 0, first: 0 };
 
 	for (const { line, number } of statementsOf(text)) {
 		const where = `Line ${number}`;
@@ -105,12 +109,18 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				if (UNSUPPORTED.has(keyword)) {
 					const kind = UNSUPPORTED.get(keyword) as string;
 					unsupported.set(kind, (unsupported.get(kind) ?? 0) + 1);
+				} else if (!IGNORED.has(keyword)) {
+					unknown.count++;
+					unknown.first ||= number;
 				}
 		}
 	}
 
 	if (crossing.count > 0) {
 		model.warn(`${crossing.count} faces cross themselves and are only shown approximately. The first one is in line ${crossing.first}.`);
+	}
+	if (unknown.count > 0) {
+		model.warn(`${unknown.count} lines of the file were not understood and were ignored. The first one is line ${unknown.first}.`);
 	}
 	unsupported.forEach((count, kind) => model.warn(`Not shown: ${count} ${kind}.`));
 	const tree = new Map<string, PartNode>();

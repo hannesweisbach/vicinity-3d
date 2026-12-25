@@ -184,6 +184,22 @@ test('d decides about transparency, and Tr only without it', async () => {
 	}
 });
 
+test('lines that are not understood are reported', async () => {
+	const model = await parse({ 'a.obj': `${SQUARE}s off\ng top\nvt 0 0\n\nxf 1 2 3\nf 1 2 3\nwrong\n` });
+	assert.deepEqual(model.warnings, ['2 lines of the file were not understood and were ignored. The first one is line 9.']);
+});
+
+test('a byte order mark does not hide the first line', async () => {
+	const mark = [0xef, 0xbb, 0xbf];
+	const text = [...new TextEncoder().encode('v 5 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 2 3 4\n# ')];
+	// The last byte is not valid in UTF-8.
+	for (const end of [[], [0xfc]]) {
+		const model = await parse({ 'a.obj': new Uint8Array([...mark, ...text, ...end]) });
+		assertBounds(model, { min: [0, 0, 0], max: [1, 1, 0] });
+		assert.deepEqual(model.warnings, []);
+	}
+});
+
 test('one damaged colour does not affect the others', async () => {
 	const model = await parse({
 		'a.obj': `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\nusemtl green\nf 1 3 4\nusemtl blue\nf 1 2 4\n`,
