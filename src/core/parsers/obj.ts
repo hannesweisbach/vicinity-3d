@@ -43,20 +43,14 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 	const unsupported = new Map<string, number>();
 	// Groups are parts only in files without objects. Otherwise they often are just
 	// regions of one solid, and splitting it would hide the edges between them.
-	const partKeyword = /^\s*o\s/m.test(text) ? 'o' : 'g';
+	const partKeyword = /^[ \t]*o([ \t]|$)/m.test(text) ? 'o' : 'g';
 	let part = baseName(name);
 	let material = '';
 	let piece: Piece | undefined;
-	let unfinished = '';
 
-	for (const { line, number } of linesOf(text)) {
-		if (line.endsWith('\\')) {
-			unfinished += `${line.slice(0, -1)} `;
-			continue;
-		}
+	for (const { line, number } of statementsOf(text)) {
 		const where = `Line ${number}`;
-		const [keyword = '', ...words] = `${unfinished}${line}`.split(/\s+/);
-		unfinished = '';
+		const [keyword = '', ...words] = withoutComment(line).split(/\s+/);
 		switch (keyword) {
 			case 'v':
 			case 'vn':
@@ -86,11 +80,11 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				break;
 			}
 			case partKeyword:
-				part = words.join(' ') || baseName(name);
+				part = nameIn(line) || baseName(name);
 				piece = undefined;
 				break;
 			case 'usemtl':
-				material = words.join(' ');
+				material = materialName(nameIn(line), materials);
 				piece = undefined;
 				break;
 			case 'mtllib':
@@ -115,10 +109,44 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 		}
 		const node = tree.get(entry.part) ?? { name: entry.part, children: [], bodies: [] };
 		const title = (pieceCount.get(entry.part) ?? 0) > 1 && entry.material ? `${entry.part} (${entry.material})` : entry.part;
-		node.bodies.push(model.addBody({ name: title, shape, ...materials.get(entry.material) }));
+		node.bodies.push(model.addBody({ name: title, shape, ...materials.get(materialName(entry.material, materials)) }));
 		tree.set(entry.part, node);
 	}
 	return model.build({ format: 'obj', units: 'unknown', up: '+Z', tree: [...tree.values()] });
+}
+
+/** A backslash at the end continues a line, but not a comment. */
+function* statementsOf(text: string): Generator<{ line: string; number: number }> {
+	let unfinished = '';
+	let lastLine = 0;
+	for (const { line, number } of linesOf(text)) {
+		lastLine = number;
+		if (line.endsWith('\\') && !line.includes('#')) {
+			unfinished += `${line.slice(0, -1)} `;
+			continue;
+		}
+		yield { line: unfinished ? (unfinished + line).trim() : line, number };
+		unfinished = '';
+	}
+	if (unfinished) {
+		yield { line: unfinished.trim(), number: lastLine };
+	}
+}
+
+/** For lines without names. A name can contain a `#`, as in “Bolt #2”. */
+function withoutComment(line: string): string {
+	const start = line.indexOf('#');
+	return start === -1 ? line : line.slice(0, start).trimEnd();
+}
+
+function nameIn(line: string): string {
+	return line.split(/\s+/).slice(1).join(' ');
+}
+
+/** The complete name comes first, because names such as “Material #25” are common. Otherwise, a comment follows the name. */
+function materialName(name: string, materials: Map<string, Material>): string {
+	const short = name.replace(/\s#.*$/, '');
+	return !materials.has(name) && materials.has(short) ? short : name;
 }
 
 /** Numbers in OBJ start at 1. Negative ones count back from the last element so far. */
@@ -219,13 +247,20 @@ async function readMaterials(words: string[], materials: Map<string, Material>, 
 function parseMaterials(text: string, materials: Map<string, Material>, model: ModelBuilder): void {
 	let current: Material = {};
 	for (const { line, number } of linesOf(text)) {
-		const [keyword = '', ...values] = line.split(/\s+/);
+		const [keyword = '', ...values] = withoutComment(line).split(/\s+/);
 		const where = `Line ${number}`;
 		switch (keyword) {
-			case 'newmtl':
+			case 'newmtl': {
 				current = {};
-				materials.set(values.join(' '), current);
+				const name = nameIn(line);
+				materials.set(name, current);
+				// Behind a “#” and a space is a comment. Without the space, it can be a number, as in “Material #25”.
+				const short = name.replace(/\s#\s.*$/, '');
+				if (!materials.has(short)) {
+					materials.set(short, current);
+				}
 				break;
+			}
 			case 'Kd': {
 				if (/^(spectral|xyz)$/.test(values[0] ?? '')) {
 					model.warn(`Colours given as “Kd ${values[0]}” are not supported.`);

@@ -86,6 +86,33 @@ test('names in the encoding of older Windows programs stay different', async () 
 	}
 });
 
+test('comments can stand anywhere and never continue on the next line', async () => {
+	const model = await parse({
+		'a.obj': `mtllib a.mtl # colours\n# C:\\models\\\nv 9 9 9 # first\n${SQUARE}usemtl red # paint\nf 2 3 4 5# top \\\nf 1 3 5\n`,
+		'a.mtl': 'newmtl red # warm\nKd 1 0 0 # red\nd 0.5 # half\n',
+	});
+	assert.equal(trianglesOf(model), 3);
+	assertBounds(model, { min: [0, 0, 0], max: [9, 9, 9] });
+	assert.deepEqual(model.bodies.map(({ name, color, opacity }) => [name, color, opacity]), [['a', '#ff0000', 0.5]]);
+	assert.deepEqual(model.warnings, []);
+});
+
+test('a # can be a part of a name', async () => {
+	const model = await parse({
+		'a.obj': `mtllib a.mtl\n${SQUARE}o Bolt #1\nusemtl Material #25\nf 1 2 3\no Bolt #2\nusemtl Material #26\nf 1 3 4\no Bolt #3\nusemtl Material #27\nf 1 2 4\n`,
+		'a.mtl': 'newmtl Material #25\nKd 1 0 0\nnewmtl Material #26\nKd 0 1 0\n',
+	});
+	// The third material does not exist and must not get the colour of another one.
+	assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['Bolt #1', '#ff0000'], ['Bolt #2', '#00ff00'], ['Bolt #3', undefined]]);
+});
+
+test('blank lines take no noticeable time', async () => {
+	const start = performance.now();
+	await parse({ 'a.obj': `${SQUARE}${'\n'.repeat(1_000_000)}f 1 2 3\n` });
+	// It took minutes when the search for objects went through all blank lines again and again.
+	assert.ok(performance.now() - start < 10_000);
+});
+
 test('coordinates beyond 32 bits are left out and reported', async () => {
 	const model = await parse({ 'a.obj': `${SQUARE}v 1e39 0 0\nf 1 2 3\nf 1 2 5\n` });
 	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
@@ -98,6 +125,8 @@ test('long lines may be continued, and what is left out is reported', async () =
 	assert.equal(trianglesOf(model), 2);
 	assert.deepEqual(model.companions, ['gone.mtl']);
 	assert.deepEqual(model.warnings, ['The file gone.mtl with the colours cannot be read.', 'Not shown: 2 lines.', 'Not shown: 1 points.']);
+	const unfinished = await parse({ 'a.obj': `${SQUARE}f 1 2 3\nf 1 3 \\\n4 \\` });
+	assert.equal(trianglesOf(unfinished), 2);
 	const textured = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl wood\nf 1 2 3\n`, 'a.mtl': 'newmtl wood\nmap_Kd wood.png\n' });
 	assert.deepEqual(textured.warnings, ['Textures are not shown.']);
 	const damaged = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}f 1 2 3\n`, 'a.mtl': 'newmtl red\nKd red\n' });
