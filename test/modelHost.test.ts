@@ -1,0 +1,173 @@
+// With real files and folders. A test waits for messages, never for a fixed time.
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import type { HostToWebview } from '../src/shared/messages.ts';
+import { startHosts } from './helpers/hosts.ts';
+import { fixture } from './helpers/parse.ts';
+
+const fixturePath = (name: string) => fileURLToPath(new URL(`fixtures/${name}`, import.meta.url));
+
+describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
+	let hosts: Awaited<ReturnType<typeof startHosts>>;
+	before(async () => {
+		hosts = await startHosts();
+	});
+	after(() => hosts.stop());
+
+	/** Creates `folder/name` and opens it. */
+	async function open(path: string, content?: Uint8Array | string) {
+		const file = join(hosts.dir, path);
+		await mkdir(dirname(file), { recursive: true });
+		if (content !== undefined) {
+			await writeFile(file, content);
+		}
+		const host = hosts.open(file);
+		const messages: HostToWebview[] = [];
+		const waiting = new Set<() => void>();
+		host.subscribe((message) => {
+			messages.push(message);
+			waiting.forEach((check) => check());
+		});
+		/** The next message of this type that was not returned yet and passes the test. Older ones are dropped. */
+		const next = <Type extends HostToWebview['type']>(type: Type, isWanted: (message: Extract<HostToWebview, { type: Type }>) => boolean = () => true) =>
+			new Promise<Extract<HostToWebview, { type: Type }>>((resolve, reject) => {
+				const timeout = setTimeout(() => reject(new Error(`No ${type} arrived. Last: ${JSON.stringify(messages.at(-1))?.slice(0, 200)}`)), 15_000);
+				const check = () => {
+					const index = messages.findIndex((message) => message.type === type && isWanted(message as never));
+					if (index >= 0) {
+						const [message] = messages.splice(0, index + 1).slice(-1);
+						waiting.delete(check);
+						clearTimeout(timeout);
+						resolve(message as never);
+					}
+				};
+				waiting.add(check);
+				check();
+			});
+		/** A new version whose size along X is as given. */
+		const width = (value: number) => next('model', ({ model }) => Math.abs(model.bounds.max[0] - model.bounds.min[0] - value) < 1e-3);
+		return { file, host, next, width };
+	}
+
+	test('is loaded again when it is overwritten', async () => {
+		const { file, host, width } = await open('overwrite/a.stl', await fixture('box-ascii.stl'));
+		const { sha256 } = await width(40);
+		await writeFile(file, await fixture('bracket-coarse.stl'));
+		assert.notEqual((await width(80)).sha256, sha256);
+		await writeFile(file, await fixture('box-ascii.stl'));
+		assert.equal((await width(40)).sha256, sha256);
+		assert.equal(host.loaded?.sha256, sha256);
+	});
+
+	test('keeps the last good model while a file is only half written', async () => {
+		const { file, host, next, width } = await open('half/a.stl', await fixture('box-ascii.stl'));
+		const { sha256 } = await width(40);
+		const complete = await fixture('bracket-coarse.stl');
+		await writeFile(file, complete.subarray(0, complete.length / 2));
+		const problem = await next('problem');
+		assert.equal(problem.action, 'Try again');
+		assert.ok(problem.text.length > 20, problem.text);
+		assert.equal(host.loaded?.sha256, sha256);
+		// A webview that opens now gets the model first and then the problem.
+		const types: string[] = [];
+		host.subscribe(({ type }) => types.push(type))();
+		assert.deepEqual(types, ['model', 'problem']);
+		await writeFile(file, complete);
+		await width(80);
+		host.subscribe(({ type }) => types.push(type))();
+		assert.deepEqual(types.slice(2), ['model']);
+	});
+
+	test('is found again after it was deleted, replaced or its folder was created anew', async () => {
+		const { file, next, width } = await open('delete/out/a.stl', await fixture('box-ascii.stl'));
+		await width(40);
+		await rm(file);
+		assert.match((await next('problem')).text, /does not exist/);
+		await copyFile(fixturePath('bracket-coarse.stl'), file);
+		await width(80);
+
+		// How many programs save: write another file, then rename it.
+		await copyFile(fixturePath('box-ascii.stl'), `${file}.tmp`);
+		await rename(`${file}.tmp`, file);
+		await width(40);
+
+		// How build scripts clean up.
+		await rm(dirname(file), { recursive: true });
+		assert.match((await next('problem')).text, /does not exist/);
+		await mkdir(dirname(file));
+		await copyFile(fixturePath('bracket-coarse.stl'), file);
+		await width(80);
+		await copyFile(fixturePath('box-ascii.stl'), file);
+		await width(40);
+	});
+
+	test('can be missing at first', async () => {
+		const { file, next, width } = await open('late/a.stl');
+		await next('problem');
+		await copyFile(fixturePath('box-ascii.stl'), file);
+		await width(40);
+	});
+
+	test('changes with the files that belong to it, also if they were missing', async () => {
+		const color = (name: string) => ({ model }: { model: { bodies: { color?: string }[] } }) => model.bodies[0]?.color === name;
+		const { file, next } = await open('companions/a.obj', 'mtllib colors/a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl one\nf 1 2 3\n');
+		assert.match((await next('model')).model.warnings.join(), /a\.mtl/);
+		const material = join(dirname(file), 'colors', 'a.mtl');
+		await mkdir(dirname(material));
+		await writeFile(material, 'newmtl one\nKd 1 0 0\n');
+		await next('model', color('#ff0000'));
+		await writeFile(material, 'newmtl one\nKd 0 0 1\n');
+		await next('model', color('#0000ff'));
+	});
+
+	test('is followed through a link', { skip: process.platform === 'win32' && 'links need special rights on Windows' }, async () => {
+		const target = join(hosts.dir, 'links', 'build', 'a.stl');
+		await mkdir(dirname(target), { recursive: true });
+		await copyFile(fixturePath('box-ascii.stl'), target);
+		await symlink(target, join(hosts.dir, 'links', 'a.stl'));
+		const { width } = await open('links/a.stl');
+		await width(40);
+		await copyFile(fixturePath('bracket-coarse.stl'), target);
+		await width(80);
+	});
+
+	test('is only loaded with the consent of the user if it is very large', async () => {
+		const { file, host, next, width } = await open('large/a.stl', '');
+		await next('problem', ({ text }) => /empty/.test(text));
+		await truncate(file, 301e6);
+		const question = await next('problem', ({ text }) => /301 MB/.test(text));
+		assert.equal(question.action, 'Load anyway');
+		host.reload();
+		await next('problem', ({ text, action }) => !/MB/.test(text) && action === 'Try again');
+		await writeFile(file, await fixture('box-ascii.stl'));
+		await width(40);
+	});
+
+	test('is only looked at while somebody listens', async () => {
+		const { file, host, width } = await open('hidden/a.stl', await fixture('box-ascii.stl'));
+		const { sha256 } = await width(40);
+		host.dispose();
+		await writeFile(file, await fixture('bracket-coarse.stl'));
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		assert.equal(host.loaded?.sha256, sha256);
+
+		// As in a tab that is hidden for a while.
+		const hidden = hosts.open(file);
+		const version = (isWanted: (sha256: string) => boolean) => new Promise<string>((resolve) => {
+			const stop = hidden.subscribe((message) => {
+				if (message.type === 'model' && isWanted(message.sha256)) {
+					setImmediate(() => (stop(), resolve(message.sha256)));
+				}
+			});
+		});
+		const changed = await version(() => true);
+		assert.notEqual(changed, sha256);
+		await writeFile(file, await fixture('box-ascii.stl'));
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		assert.equal(hidden.loaded?.sha256, changed);
+		assert.equal(await version((value) => value !== changed), sha256);
+	});
+});
