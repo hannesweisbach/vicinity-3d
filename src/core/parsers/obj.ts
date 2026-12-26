@@ -195,15 +195,17 @@ function nameIn(line: string): string {
 
 /** Without a space behind the “#”, it can be a number, as in “Material #25”. */
 function withoutCommentAfterName(name: string): string {
-	return name.replace(/\s#\s.*$/, '').trimEnd();
+	return name.replace(/\s#\s.*$/s, '').trimEnd();
 }
 
 /**
  * The longest part that is a known name, because names such as “Material #25” are common. A
- * comment can follow them, as in “Material #25 # old”.
+ * comment can follow them, as in “Material #25 # old”. No name has more than 100 `#`, and trying
+ * them all would take minutes in a file with long lines of them.
  */
 function materialName(name: string, materials: Map<string, Material>): string {
-	const shorter = [...name.matchAll(/\s+#/g)].map(({ index }) => name.slice(0, index)).reverse();
+	// Without the condition at the start, a long run of spaces is searched again from each of them.
+	const shorter = [...name.matchAll(/(?<!\s)\s+#/g)].slice(0, 100).map(({ index }) => name.slice(0, index)).reverse();
 	return [name, ...shorter].find((known) => materials.has(known)) ?? name;
 }
 

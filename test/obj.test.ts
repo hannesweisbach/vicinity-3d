@@ -328,6 +328,21 @@ test('blank lines take no noticeable time', async () => {
 	assert.ok(performance.now() - start < 10_000);
 });
 
+test('long lines with names take no noticeable time', async () => {
+	const start = performance.now();
+	const files: [names: string, colours: string][] = [
+		[`usemtl red${' '.repeat(200_000)}x`, 'newmtl red'],
+		[`usemtl red${' #'.repeat(10_000)}\n`.repeat(100), 'newmtl red'],
+		['usemtl red', `newmtl red${' # '.repeat(100_000)}\u2028x`],
+	];
+	for (const [names, colours] of files) {
+		const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}${names}\nf 1 2 3\n`, 'a.mtl': `${colours}\nKd 1 0 0\n` });
+		assert.equal(model.bodies[0]?.color, names.endsWith('x') ? undefined : '#ff0000');
+	}
+	// Each of them took more than ten seconds when parts of a line were searched again and again.
+	assert.ok(performance.now() - start < 10_000);
+});
+
 test('coordinates beyond 32 bits are left out and reported', async () => {
 	const model = await parse({ 'a.obj': `${SQUARE}v 1e39 0 0\nf 1 2 3\nf 1 2 5\n` });
 	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
