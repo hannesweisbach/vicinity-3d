@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
+import { ModelError } from '../src/core/parsers/input.ts';
+import { areaOf, assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
 
 const triangle = (...corners: number[][]) => `facet normal 0 0 0\nouter loop\n${corners.map((c) => `vertex ${c.join(' ')}`).join('\n')}\nendloop\nendfacet\n`;
 const ONE = triangle([0, 0, 0], [1, 0, 0], [0, 1, 0]);
@@ -74,6 +75,24 @@ test('text files may leave out the lines around a solid', async () => {
 	assert.equal(trianglesOf(outside), 3);
 });
 
+test('a text file that is cut off never shows a wrong triangle', async () => {
+	const corners = [[0, 0, 0], [1.25, 0, 0], [0, 1.25, 0.125]];
+	const text = `solid a\n${triangle(...corners)}endsolid a\n${triangle(...corners)}${triangle(...corners)}`;
+	const area = areaOf(await parse({ 'a.stl': text })) / 3;
+	for (let length = 1; length <= text.length; length++) {
+		const model = await parse({ 'a.stl': text.slice(0, length) }).catch((error) => (assert.ok(error instanceof ModelError, String(error)), undefined));
+		if (model) {
+			assertBounds(model, { min: [0, 0, 0], max: [1.25, 1.25, 0.125] });
+			assert.ok(Math.abs(areaOf(model) / trianglesOf(model) - area) < 1e-6, text.slice(0, length));
+		}
+	}
+	// All three corners are complete here, or seem to be.
+	for (const end of ['.125', 'endloop', 'endfacet']) {
+		await assertFails({ 'a.stl': text.slice(0, text.lastIndexOf(end) + end.length - 1) }, /cut off: the line “endfacet” is missing/);
+	}
+	assert.equal(trianglesOf(await parse({ 'a.stl': text.slice(0, text.lastIndexOf('facet normal')) })), 2);
+});
+
 test('text files may put several words on one line', async () => {
 	const words = ONE.replaceAll('\n', ' ').trim();
 	const files: [text: string, parts: string[], triangles: number][] = [
@@ -131,5 +150,5 @@ test('broken files name the problem', async () => {
 	for (const rest of ['endsolid', 'solid b\nendsolid b']) {
 		await assertFails({ 'a.stl': `solid a\n${ONE}${noEnd}${rest}` }, /three corners/);
 	}
-	await assertFails({ 'a.stl': `solid a\n${ONE}endsolid a\n${noEnd}` }, /three corners/);
+	await assertFails({ 'a.stl': `solid a\n${ONE}endsolid a\n${noEnd}` }, /cut off: the line “endfacet” is missing/);
 });

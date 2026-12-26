@@ -161,8 +161,9 @@ function readText(text: string, model: ModelBuilder): Solid[] {
 			}
 		}
 	}
-	if (current?.isOpen) {
-		throw new ModelError('The file is cut off: the line “endsolid” is missing.');
+	// Even three complete corners do not help: the last number may have lost its last digits.
+	if (current?.isOpen || corners !== undefined) {
+		throw new ModelError(`The file is cut off: the line “${current?.isOpen ? 'endsolid' : 'endfacet'}” is missing.`);
 	}
 	finishSolid();
 	if (unknown.count > 0) {
