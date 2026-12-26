@@ -20,6 +20,7 @@ Open `.glb` and `.gltf` files again, with a library that checks them.
 - `gltf-validator` from Khronos checks a file before `gltf.ts` reads it. Remove the checks that it replaces.
 - `MODEL_EXTENSIONS`, `package.json` and `README.md` offer glTF again
 - The size limit in `checkSize` accepts valid files whose parts share one vertex buffer. See *Watch out*.
+- Parts with a skin have the right place and size, and embedded data is read with and without base64. See *Watch out*.
 - `.gltf` keeps opening as text by default: a second view type with the priority `option`
 
 ## Acceptance check
@@ -46,6 +47,18 @@ the limit for corners stopped the file. It must name that one.
   the whole buffer for each part, which takes about 3.5 ms for 500,000 corners. A small file with
   200,000 parts would block the worker for more than ten minutes again.
 - So first let `keepUsed` only touch the corners that a part uses. Then count these.
+
+**Parts with a skin can have the wrong place and size.** By the standard, only the joints move such
+a part, and the transform of its own node is ignored. `gltf.ts` applies that transform. A part of
+size 1 whose node has the scale 100 appears 100 times too large, and the warning only says
+that the basic shape is shown. The validator reports `NODE_SKINNED_MESH_LOCAL_TRANSFORMS`, but only
+as a warning. Either calculate the corners from the joints and their weights, or leave out the
+transform and say in the warning that the part may be in the wrong place.
+
+**Embedded data without base64 gives a wrong model without a message.** The standard also allows
+`data:` addresses with `%` codes. `BufferUtils.createBufferFromDataURI` does not decode them, so a
+triangle shrank to one point. The validator accepts such a file, because it is valid. In Node,
+`fetch` read both kinds correctly in a test.
 
 ## Handoff notes
 
