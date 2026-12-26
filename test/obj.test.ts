@@ -309,6 +309,18 @@ test('a comment can follow a name with a #', async () => {
 	}
 });
 
+test('a colour file without any colour is reported', async () => {
+	const obj = `mtllib a.mtl\n${SQUARE}usemtl red\nf 1 2 3\n`;
+	const utf16 = new Uint8Array([...'\ufeffnewmtl red\nKd 1 0 0\n'].flatMap((letter) => [letter.charCodeAt(0) & 0xff, letter.charCodeAt(0) >> 8]));
+	for (const content of ['', '# nothing\n', utf16]) {
+		assert.match((await parse({ 'a.obj': obj, 'a.mtl': content })).warnings.join(), /colour that does not exist in the colour files/);
+		assert.deepEqual((await parse({ 'a.obj': obj.replace('usemtl red\n', ''), 'a.mtl': content })).warnings, []);
+	}
+	// Without a colour file, there is nothing that could be missing in it.
+	assert.deepEqual((await parse({ 'a.obj': obj })).warnings, ['The file a.mtl with the colours cannot be read.']);
+	assert.deepEqual((await parse({ 'a.obj': obj.replace('mtllib a.mtl\n', '') })).warnings, []);
+});
+
 test('blank lines take no noticeable time', async () => {
 	const start = performance.now();
 	await parse({ 'a.obj': `${SQUARE}${'\n'.repeat(1_000_000)}f 1 2 3\n` });

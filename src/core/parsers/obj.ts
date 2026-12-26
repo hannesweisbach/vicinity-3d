@@ -58,9 +58,10 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 
 	// The colour files come first, wherever the file names them. Only when all names are known
 	// is it clear whether “red #1” is a name or “red” with a comment.
+	let colorFiles = 0;
 	for (const { line } of text.includes('mtllib') ? statementsOf(text) : []) {
 		if (/^mtllib(\s|$)/.test(line)) {
-			await readMaterials(nameIn(line), materials, readCompanion, model);
+			colorFiles += await readMaterials(nameIn(line), materials, readCompanion, model);
 		}
 	}
 	for (const { line, number } of statementsOf(text)) {
@@ -144,7 +145,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 		const node = tree.get(entry.part) ?? { name: entry.part, children: [], bodies: [] };
 		const title = (pieceCount.get(entry.part) ?? 0) > 1 && entry.material ? `${entry.part} (${entry.material})` : entry.part;
 		const material = materials.get(entry.material);
-		if (entry.material && !material && materials.size > 0) {
+		if (entry.material && !material && colorFiles > 0) {
 			model.warn('Some parts use a colour that does not exist in the colour files.');
 		}
 		node.bodies.push(model.addBody({ name: title, shape, ...material }));
@@ -332,8 +333,13 @@ function directionOf(triangle: number[], positions: number[]): Triple {
 	return x === 0 && y === 0 && z === 0 ? [0, 0, 1] : [x, y, z];
 }
 
-/** @param names The rest of the line: one file name, which may contain spaces, or several. */
-async function readMaterials(names: string, materials: Map<string, Material>, readCompanion: ParserInput['readCompanion'], model: ModelBuilder): Promise<void> {
+/**
+ * Returns how many files could be read.
+ *
+ * @param names The rest of the line: one file name, which may contain spaces, or several.
+ */
+async function readMaterials(names: string, materials: Map<string, Material>, readCompanion: ParserInput['readCompanion'], model: ModelBuilder): Promise<number> {
+	let count = 0;
 	const whole = await readCompanion(names);
 	for (const file of whole ? [names] : splitFileNames(names)) {
 		if (model.companions.has(file)) {
@@ -345,12 +351,14 @@ async function readMaterials(names: string, materials: Map<string, Material>, re
 			model.warn(`The file ${file} with the colours cannot be read.`);
 			continue;
 		}
+		count++;
 		const [problem, ...others] = parseMaterials(decodeText(bytes), materials, model);
 		if (problem) {
 			// Wrong colours are no reason to hide the geometry.
 			model.warn(`The colours in ${file} could not be read completely. ${problem}${others.length > 0 ? ` There are ${others.length + 1} such lines.` : ''}`);
 		}
 	}
+	return count;
 }
 
 /** Each name ends with `.mtl`. If a file is missing, the viewer waits for exactly this name to appear. */
