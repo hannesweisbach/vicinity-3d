@@ -103,7 +103,8 @@ what, why, and which packages it affects.
 - **Text that is not UTF-8 is read as Windows-1252.** Line ends may be mixed. They are counted as
   in VS Code, so that the line numbers in messages are the same there.
 - **Text STL is read word by word,** because the format allows any line breaks. Only the
-  name of a solid ends with its line.
+  name of a solid ends with its line. A file does not have to start with `solid`: some start with
+  a comment or with the first facet.
 - **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
   Without an error, it cuts missing data short, ignores wrong references, and reads the same
   vertex again and again if a file gives 0 as the distance between them. Positions are

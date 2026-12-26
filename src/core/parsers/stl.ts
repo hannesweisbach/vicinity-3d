@@ -24,10 +24,13 @@ interface Solid {
 	positions: Float32Array | Float64Array;
 }
 
-/** A binary file may start with `solid` too, so its size decides first. */
+/**
+ * A binary file may start with `solid`, and a text file with something else. A binary file has
+ * the right size, or at least zeros: its number of triangles only uses all four bytes in files
+ * of more than 800 MB.
+ */
 function isText(bytes: Uint8Array): boolean {
-	const start = bytes.subarray(0, 1000);
-	return bytes.length !== binarySize(bytes) && !start.includes(0) && /^\s*solid\b/i.test(new TextDecoder().decode(start));
+	return bytes.length !== binarySize(bytes) && !bytes.subarray(0, 1000).includes(0);
 }
 
 /** The size that a binary file should have, from its number of triangles. */
@@ -70,6 +73,9 @@ const KEYWORDS = new Set(['solid', 'facet', 'normal', 'outer', 'loop', 'vertex',
 
 /** Goes word by word, because only the name of a solid needs a line of its own. */
 function readText(text: string, model: ModelBuilder): Solid[] {
+	if (!/\b(solid|facet)\b/i.test(text)) {
+		throw new ModelError('This is not an STL file, or it is cut off.');
+	}
 	const solids: Solid[] = [];
 	let current: { name: string; positions: number[]; isOpen: boolean } | undefined;
 	/** Undefined between two facets. */

@@ -73,6 +73,13 @@ test('text files may leave out the lines around a solid', async () => {
 	const outside = await parse({ 'a.stl': `solid left\n${ONE}endsolid left\n${ONE}${ONE}` });
 	assert.deepEqual(outside.bodies.map((body) => body.name), ['left', 'a']);
 	assert.equal(trianglesOf(outside), 3);
+	const alone = await parse({ 'a.stl': ONE });
+	assert.deepEqual([alone.bodies.map((body) => body.name), trianglesOf(alone), alone.warnings], [['a'], 1, []]);
+	for (const lines of [1, 100]) {
+		const commented = await parse({ 'a.stl': `${'# made by a script\n'.repeat(lines)}solid b\n${ONE}endsolid b\n` });
+		assert.deepEqual([commented.bodies.map((body) => body.name), trianglesOf(commented)], [['b'], 1]);
+		assert.deepEqual(commented.warnings, [`${lines} lines of the file were not understood and were ignored. The first one is line 1.`]);
+	}
 });
 
 test('a text file that is cut off never shows a wrong triangle', async () => {
@@ -137,10 +144,14 @@ test('broken files name the problem', async () => {
 	const text = new TextDecoder().decode(await fixture('box-ascii.stl'));
 	await assertFails({ 'a.stl': '' }, /empty/);
 	await assertFails({ 'a.stl': bracket.subarray(0, 10_000) }, /cut off: it has 10000 of 20684 bytes/);
-	await assertFails({ 'a.stl': bracket.subarray(0, 50) }, /cut off: it has 50 of at least 84/);
+	await assertFails({ 'a.stl': new Uint8Array(50) }, /cut off: it has 50 of at least 84/);
+	// Only a part of the header, which looks like any text.
+	await assertFails({ 'a.stl': bracket.subarray(0, 50) }, /or it is cut off\.$/);
 	await assertFails({ 'a.stl': text.slice(0, text.length / 2) }, /cut off|corners|number/);
 	await assertFails({ 'a.stl': text.slice(0, text.lastIndexOf('endsolid')) }, /cut off/);
-	await assertFails({ 'a.stl': 'This is a letter and not a model. '.repeat(10) }, /not an STL file/);
+	for (const length of [1, 10]) {
+		await assertFails({ 'a.stl': 'This is a letter and not a model. '.repeat(length) }, /^This is not an STL file, or it is cut off\.$/);
+	}
 	await assertFails({ 'a.stl': binary('', []) }, /no triangles/);
 	await assertFails({ 'a.stl': binary('', [Array(9).fill(NaN), Array(9).fill(Infinity)]) }, /no usable triangles\. 2 triangles with invalid coordinates/);
 	await assertFails({ 'a.stl': 'solid empty\nendsolid empty' }, /no triangles/);
