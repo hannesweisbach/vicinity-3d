@@ -14,11 +14,11 @@ webview (three.js) ◄─ geometry          └─ reads model and notes itself,
 - **Coordinates stay in the file's own system.** Units and up axis are recorded, never silently converted. The one exception is STEP, which the kernel always delivers in mm. SolidCraft, for example, writes GLB in metres with Y up, while its design space is mm with Z up.
 
 ```
-src/core/       model.ts, parsers/{step,stl,obj,gltf,dxf}.ts, segment.ts, vicinity.ts,
-                notes.ts, reanchor.ts, measure.ts
+src/core/       model.ts, loadModel.ts (file → ModelDoc and hash), parsers/{step,stl,obj,gltf,dxf}.ts,
+                segment.ts, vicinity.ts, notes.ts, reanchor.ts, measure.ts
 src/shared/     messages.ts (host ↔ webview, host ↔ MCP), notesFile.ts (format of the notes)
 src/extension/  extension.ts, editorProvider.ts, modelHost.ts, bridge.ts, launcher.ts
-src/worker/     parse.ts
+src/worker/     parse.ts (runs in the thread), client.ts (starts it)
 src/mcp/        server.ts
 webview/        scene, camera, picking, palettes, annotations, compare, section, tree
 schemas/        notes.schema.json
@@ -27,7 +27,7 @@ test/           unit, webview and MCP tests, fixtures
 
 The formats are fixed in `src/core/model.ts`, `src/shared/notesFile.ts` with `schemas/notes.schema.json`, and `src/shared/messages.ts`. Their comments hold the rules. Parser tests run their result through `test/helpers/check-model.ts`.
 
-**Libraries:** `three` 0.188, `three-mesh-bvh` 0.10, `occt-wasm` 5.28.0 (pinned exactly), `@gltf-transform/core`, `dxf-parser` 1.1, `@modelcontextprotocol/sdk`. Tooling follows PDF Live: esbuild, TypeScript, `node --test`, `playwright-core`, `vsce`, `ovsx`, `engines.vscode ^1.100.0`.
+**Libraries:** `three` 0.188, `three-mesh-bvh` 0.10, `occt-wasm` 5.28.0 (pinned exactly), `@gltf-transform/core` 4.5, `earcut` 3.3, `dxf-parser` 1.1, `@modelcontextprotocol/sdk`. Tooling follows PDF Live: esbuild, TypeScript, `node --test`, `playwright-core`, `vsce`, `ovsx`, `engines.vscode ^1.100.0`.
 
 ## Annotation format
 

@@ -36,7 +36,10 @@ export interface ModelDoc {
 	tree: PartNode[];
 	/** Layers of a drawing. Empty for all other models. */
 	layers: Layer[];
-	/** Other files that were read as well (`.mtl`, `.bin`), relative to the model. A change in them changes the model. */
+	/**
+	 * Other files that belong to the model (`.mtl`, `.bin`), as named in it. A change in them
+	 * changes the model. A file that is missing is listed too, because it may appear later.
+	 */
 	companions: string[];
 	/** What was left out or guessed, in words for the user. */
 	warnings: string[];
@@ -252,9 +255,16 @@ export function placeDirection(placement: Placement, [x, y, z]: Vec3): Vec3 {
 	return [row(0), row(1), row(2)];
 }
 
-/** The buffers to hand over with `postMessage` from the worker, instead of copying them. */
+/** Smaller buffers are copied. That takes about 25 µs at this size. */
+const TRANSFER_BYTES = 16 * 1024;
+
+/**
+ * The large buffers, to hand over with `postMessage` from the worker instead of copying them.
+ * The small ones are left out, because the time for handing over grows with the square of
+ * their number: 240,000 buffers, from 60,000 small parts, took 20 s.
+ */
 export function transferables(model: ModelDoc): ArrayBuffer[] {
-	return model.shapes.flatMap(({ positions, normals, indices, linePositions }) =>
-		[positions, normals, indices, linePositions].flatMap((array) => (array ? [array.buffer as ArrayBuffer] : [])),
-	);
+	return model.shapes
+		.flatMap(({ positions, normals, indices, linePositions }) => [positions, normals, indices, linePositions])
+		.flatMap((array) => (array && array.byteLength >= TRANSFER_BYTES ? [array.buffer as ArrayBuffer] : []));
 }

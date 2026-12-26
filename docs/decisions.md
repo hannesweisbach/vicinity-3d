@@ -65,3 +65,67 @@ what, why, and which packages it affects.
   newer one. It uses draft 7, which VS Code supports completely.
 - **`ajv` is a development dependency** and checks the schema in tests. Package 11
   decides how the extension checks files at run time.
+
+## 2026-12-24: STL, OBJ and glTF parsers (package 04)
+
+- **OBJ parts come from objects (`o`),** and from groups (`g`) only if a file has no
+  objects. Groups inside an object are often regions of one solid. Split into bodies,
+  the edges between them could not be found in package 10.
+- **STL and OBJ are shown with Z up.** Neither format says which axis is up. Z is usual
+  in CAD; OBJ files from animation programs will lie on their back.
+- **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
+  coordinate gives a wrong model. Without colours and normals the geometry is complete, so
+  they only cause a warning. Older Windows programs write `1.#QNAN` and similar for numbers that
+  are not valid. That is a wrong coordinate too, and not the number 1 with a comment. The same applies to wrong references, for example to a normal
+  that does not exist. A wrong line in a `.mtl` file only affects its own colour. A facet
+  in a text STL needs exactly three corners, otherwise the file fails too. So does a file
+  that ends inside a facet, because the last number may have lost some of its digits.
+- **An OBJ file that ends inside the line of a face only causes a warning.** The last face may be
+  wrong, but complete files without a final line end look the same. A text STL is refused,
+  because it needs an `endfacet`.
+- **OBJ faces without normals are flat, and the others keep theirs.** That is no damage, so
+  there is no warning.
+- **In glTF files, only damage in the shown scene matters.** Other scenes, lines, points and
+  animations are not drawn, so their data is not read.
+- **Triangles that contradict their normals are shaded flat,** and only those. The order of
+  the corners decides what is outside. Rounding turns very thin triangles around, so there
+  is no warning if they are too small to be seen. If most of the surface contradicts, the
+  part has no normals.
+- **OBJ faces that cross themselves are covered roughly,** with a warning. The exact shape
+  would need corners that are not in the file.
+- **In OBJ, a `#` can be a part of a name,** as in "Material #25". The complete name of a
+  material is tried first, then the text before each `#`, the longest first. For this, all colour files are read
+  before the first face, wherever the file names them. Names of parts are not shortened.
+  All names keep their spaces, also double ones, because file names can contain them.
+- **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its
+  meaning. Usually it is the opposite of `d`, but some programs write `Tr 1` for opaque
+  parts. A `Tr` of 1 is therefore read as opaque, and all other values as usual.
+- **Text that is not UTF-8 is read as Windows-1252.** Line ends may be mixed. They are counted as
+  in VS Code, so that the line numbers in messages are the same there.
+- **Text STL is read word by word,** because the format allows any line breaks. Only the
+  name of a solid ends with its line. A file does not have to start with `solid`: some start with
+  a comment or with the first facet.
+- **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
+  Without an error, it cuts missing data short, ignores wrong references, and reads the same
+  vertex again and again if a file gives 0 as the distance between them. Positions are
+  calculated from the file itself, because the library changes matrices that slant or
+  flatten a part.
+- **Draco and meshopt compression are not supported.** The message says so and asks for an
+  export without compression. It would need extra decoders; add them if users ask. What
+  counts is whether a part has data, not whether the file names the compression: some files
+  contain an uncompressed copy, and others do not say that they need a decoder. By the
+  standard, a part without data has all its corners at zero. It is refused, because nobody
+  could see it.
+- **glTF models have a maximum size:** 20 million triangles, 60 million corners and 200,000
+  parts, with every copy counted. A small file can describe any number of copies, and without a
+  limit it would block the worker for minutes. Other formats cannot describe more than they
+  contain. A model just below the limit takes about 13 s and 1 GB. A part that only lists
+  the corners that are not at zero may have at most one million.
+- **`earcut` is a new library,** for OBJ faces that are not convex.
+- **A model may only name other files by relative paths.** An absolute path to a server
+  would make Windows send the user's login there.
+- **The worker only hands over buffers of 16 KB or more** (a change to `transferables` in
+  `model.ts`) and copies the smaller ones. The time for handing over grows with the square of
+  their number: a model with 60,000 small parts took 20 s longer.
+- **`companions` also lists missing files** (a change to `model.ts`), because an exporter
+  may write them after the model.
