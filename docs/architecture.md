@@ -15,12 +15,16 @@ webview (three.js) ◄─ geometry          └─ reads model and notes itself,
 
 ```
 src/core/       model.ts, loadModel.ts (file → ModelDoc and hash), parsers/{step,stl,obj,gltf,dxf}.ts,
+                creases.ts (outlines of a mesh, only for drawing),
                 segment.ts, vicinity.ts, notes.ts, reanchor.ts, measure.ts
 src/shared/     messages.ts (host ↔ webview, host ↔ MCP), notesFile.ts (format of the notes)
 src/extension/  extension.ts, editorProvider.ts, modelHost.ts, bridge.ts, launcher.ts
 src/worker/     parse.ts (runs in the thread), client.ts (starts it)
 src/mcp/        server.ts
-webview/        scene, camera, picking, palettes, annotations, compare, section, tree
+webview/        viewer.ts (ties all together), orbitCamera.ts, modelScene.ts, guides.ts (grid, axes),
+                lighting.ts,
+                commands.ts (toolbar and keys), navigation.ts, viewCube.ts, dev/ (page without VS Code);
+                later picking, palettes, annotations, compare, section, tree
 schemas/        notes.schema.json
 test/           unit, webview and MCP tests, fixtures
 ```

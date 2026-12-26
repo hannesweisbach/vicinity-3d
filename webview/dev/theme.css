@@ -1,0 +1,32 @@
+/* The colours that VS Code gives to a webview, from its default themes. */
+:root {
+	--vscode-font-family: system-ui, sans-serif;
+	--vscode-font-size: 13px;
+	--vscode-editor-foreground: #cccccc;
+	--vscode-editor-background: #1f1f1f;
+	--vscode-editorWidget-foreground: #cccccc;
+	--vscode-editorWidget-background: #202020;
+	--vscode-widget-border: #313131;
+	--vscode-focusBorder: #0078d4;
+	--vscode-toolbar-hoverBackground: #5a5d5e50;
+	--vscode-inputOption-activeBorder: #2488db;
+	--vscode-inputOption-activeForeground: #ffffff;
+	--vscode-inputOption-activeBackground: #2489db82;
+	--vscode-button-foreground: #ffffff;
+	--vscode-button-background: #0078d4;
+}
+
+:root.light {
+	--vscode-editor-foreground: #3b3b3b;
+	--vscode-editor-background: #ffffff;
+	--vscode-editorWidget-foreground: #3b3b3b;
+	--vscode-editorWidget-background: #f8f8f8;
+	--vscode-widget-border: #e5e5e5;
+	--vscode-focusBorder: #005fb8;
+	--vscode-toolbar-hoverBackground: #b8b8b850;
+	--vscode-inputOption-activeBorder: #005fb8;
+	--vscode-inputOption-activeForeground: #000000;
+	--vscode-inputOption-activeBackground: #bed6ed;
+	--vscode-button-foreground: #ffffff;
+	--vscode-button-background: #005fb8;
+}
