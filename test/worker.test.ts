@@ -100,6 +100,25 @@ describe('worker for reading models', () => {
 		await assert.rejects(loader.load(join(FIXTURES, 'box.glb'), { signal: controller.signal }), { name: 'AbortError' });
 	});
 
+	test('an answer that cannot be decoded is an error', { timeout: 20_000 }, async (t) => {
+		// The stack of a worker is larger. The deepest list that it can send is too deep for the receiver.
+		const script = await write('deep.mjs', `
+			import { parentPort } from 'node:worker_threads';
+			parentPort.on('message', () => {
+				for (let depth = 200_000; ; depth *= 0.9) {
+					let deep = [];
+					for (let i = 0; i < depth; i++) deep = [deep];
+					try {
+						return parentPort.postMessage(deep);
+					} catch {}
+				}
+			});
+		`);
+		const nested = new ModelLoader(script);
+		t.after(() => nested.dispose());
+		await assert.rejects(nested.load('any'), (error) => error instanceof ModelError && /cannot be passed on .*nested too deeply/.test(error.message));
+	});
+
 	test('a closed loader stops its work', async () => {
 		const closing = new ModelLoader(file('worker.mjs'));
 		const work = closing.load(join(FIXTURES, 'bracket-fine.stl'));

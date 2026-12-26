@@ -32,7 +32,7 @@ export class ModelLoader {
 		const worker = this.#takeWorker();
 		return new Promise<LoadedModel>((resolve, reject) => {
 			const finish = (isHealthy: boolean) => {
-				worker.off('message', onMessage).off('error', onError).off('exit', onExit);
+				worker.off('message', onMessage).off('messageerror', onMessageError).off('error', onError).off('exit', onExit);
 				signal?.removeEventListener('abort', onAbort);
 				this.#release(worker, isHealthy);
 			};
@@ -44,6 +44,9 @@ export class ModelLoader {
 			const onExit = () => fail(new ModelError('Reading the file was stopped.'));
 			const onError = (error: Error & { code?: string }) =>
 				fail(new ModelError(error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'There is not enough memory for this model.' : `The file cannot be read (${error.message}).`, { cause: error }));
+			// Without this, an answer that cannot be decoded would never arrive, and the viewer would wait forever.
+			const onMessageError = (error: Error) =>
+				fail(new ModelError(`The file was read, but the model cannot be passed on (${error.message}). Its parts may be nested too deeply.`, { cause: error }));
 			const onMessage = (message: WorkerAnswer) => {
 				if (message.type === 'progress') {
 					onProgress?.(message.text);
@@ -56,7 +59,7 @@ export class ModelLoader {
 					reject(Object.assign(new ModelError(message.text), { companions: message.companions }));
 				}
 			};
-			worker.on('message', onMessage).on('error', onError).on('exit', onExit);
+			worker.on('message', onMessage).on('messageerror', onMessageError).on('error', onError).on('exit', onExit);
 			signal?.addEventListener('abort', onAbort);
 			worker.postMessage(file);
 		});
