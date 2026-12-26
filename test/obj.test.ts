@@ -262,6 +262,17 @@ test('a # can be a part of a name', async () => {
 	assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['Bolt #1', '#ff0000'], ['Bolt #2', '#00ff00'], ['Bolt #3', undefined]]);
 });
 
+test('the place of a colour file does not matter', async () => {
+	const files = { 'a.mtl': 'newmtl red\nKd 1 0 0\n', 'b.mtl': 'newmtl red #1\nKd 0 0 1\n' };
+	const faces = 'usemtl red #1\nf 1 2 3\nusemtl red # as before\nf 1 3 4\nusemtl red\nf 1 2 4\n';
+	for (const obj of [`mtllib a.mtl\n${SQUARE}${faces}mtllib b.mtl\n`, `${SQUARE}${faces}mtllib a.mtl \\\nb.mtl`, `mtllib b.mtl a.mtl\n${SQUARE}${faces}`]) {
+		const model = await parse({ 'a.obj': obj, ...files });
+		assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['a (red #1)', '#0000ff'], ['a (red)', '#ff0000']]);
+		assert.equal(trianglesOf(model), 3);
+		assert.deepEqual(model.warnings, []);
+	}
+});
+
 test('a file may mix all kinds of line ends', async () => {
 	for (const ends of ['\r\r\r\r\n\r', '\n\n\n\r\n\n', '\r\n\r\n\n\r\r\n']) {
 		const separators = ends.match(/\r\n|\r|\n/g) ?? [];

@@ -56,6 +56,13 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 	const crossing = { count: 0, first: 0 };
 	const unknown = { count: 0, first: 0 };
 
+	// The colour files come first, wherever the file names them. Only when all names are known
+	// is it clear whether “red #1” is a name or “red” with a comment.
+	for (const { line } of text.includes('mtllib') ? statementsOf(text) : []) {
+		if (/^mtllib(\s|$)/.test(line)) {
+			await readMaterials(nameIn(line), materials, readCompanion, model);
+		}
+	}
 	for (const { line, number } of statementsOf(text)) {
 		const where = `Line ${number}`;
 		const [keyword = '', ...words] = withoutComment(line).split(/\s+/);
@@ -107,7 +114,6 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				piece = undefined;
 				break;
 			case 'mtllib':
-				await readMaterials(nameIn(line), materials, readCompanion, model);
 				break;
 			default:
 				if (UNSUPPORTED.has(keyword)) {
@@ -137,7 +143,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 		}
 		const node = tree.get(entry.part) ?? { name: entry.part, children: [], bodies: [] };
 		const title = (pieceCount.get(entry.part) ?? 0) > 1 && entry.material ? `${entry.part} (${entry.material})` : entry.part;
-		const material = materials.get(materialName(entry.material, materials));
+		const material = materials.get(entry.material);
 		if (entry.material && !material && materials.size > 0) {
 			model.warn('Some parts use a colour that does not exist in the colour files.');
 		}
