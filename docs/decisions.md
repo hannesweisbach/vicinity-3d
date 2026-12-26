@@ -75,7 +75,8 @@ what, why, and which packages it affects.
   in CAD; OBJ files from animation programs will lie on their back.
 - **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
   coordinate gives a wrong model. Without colours and normals the geometry is complete, so
-  they only cause a warning. The same applies to wrong references, for example to a normal
+  they only cause a warning. Older Windows programs write `1.#QNAN` and similar for numbers that
+  are not valid. That is a wrong coordinate too, and not the number 1 with a comment. The same applies to wrong references, for example to a normal
   that does not exist. A wrong line in a `.mtl` file only affects its own colour. A facet
   in a text STL needs exactly three corners, otherwise the file fails too. So does a file
   that ends inside a facet, because the last number may have lost some of its digits.

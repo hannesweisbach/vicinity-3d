@@ -163,6 +163,21 @@ test('names in the encoding of older Windows programs stay different', async () 
 	}
 });
 
+test('numbers that Windows programs write with a # are not cut off', async () => {
+	const square = (z: string) => `v 0 0 0\nv 1 0 0\nv 1 1 ${z}\nv 0 1 0\nf 1 2 3 4\n`;
+	const invalid = ['1.#QNAN0', '-1.#IND00', '1.#INF', '-1.#INF000', '1.#SNAN', '1.#QNAN0e+000', '1.#QNB', '1.#QO', '1.#R', '1.#IO', '-1.#J'];
+	for (const number of invalid) {
+		await assertFails({ 'a.obj': square(number) }, new RegExp(`Line 3: “${number.replace('+', '\\+')}” is not a number`));
+	}
+	for (const number of ['0.# comment', '0.#', '0.#IND', '0# 1.#INF', '0 # 1.#INF', '0 #IND']) {
+		assertBounds(await parse({ 'a.obj': square(number) }), { min: [0, 0, 0], max: [1, 1, 0] });
+	}
+	const files = { 'a.obj': `mtllib a.mtl\nusemtl red\n${square('0')}`, 'a.mtl': 'newmtl red\nKd 1.#QNAN 0 0\n' };
+	const model = await parse(files);
+	assert.equal(model.bodies[0]?.color, undefined);
+	assert.match(model.warnings.join(), /Line 2: “1.#QNAN” is not a number/);
+});
+
 test('comments can stand anywhere and never continue on the next line', async () => {
 	const model = await parse({
 		'a.obj': `mtllib a.mtl # colours\n# C:\\models\\\nv 9 9 9 # first\n${SQUARE}usemtl red # paint\nf 2 3 4 5# top \\\nf 1 3 5\n`,

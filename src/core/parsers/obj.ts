@@ -171,9 +171,16 @@ function* statementsOf(text: string): Generator<{ line: string; number: number }
 	}
 }
 
+/**
+ * The start of a comment, but not the `#` in numbers such as “1.#QNAN0” and “-1.#IND00”. Older
+ * Windows programs write them for results that are not a number or infinite. With few decimals
+ * they round the letters as if they were digits, so that “1.#INF” becomes “1.#IO” or “1.#J”.
+ */
+const COMMENT = /#(?!(?<=1\.#)(?:[QS]NAN|[QS]NB|[QSI]O|IN[DF]|[RTJ])\d*(?:[eE][+-]\d+)?(?:\s|$))/;
+
 /** For lines without names. A name can contain a `#`, as in “Bolt #2”. */
 function withoutComment(line: string): string {
-	const start = line.indexOf('#');
+	const start = line.search(COMMENT);
 	return start === -1 ? line : line.slice(0, start).trimEnd();
 }
 
