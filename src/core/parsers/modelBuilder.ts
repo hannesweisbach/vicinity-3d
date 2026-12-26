@@ -84,11 +84,11 @@ export class ModelBuilder {
 	}
 
 	build({ format, units, up, tree }: { format: ModelFormat; units: Units; up: UpAxis; tree: PartNode[] }): ModelDoc {
-		if (this.#bodies.length === 0) {
-			throw new ModelError(['The file contains no triangles.', ...this.#warnings].join(' '));
-		}
 		if (this.#damagedTriangles > 0) {
 			this.warn(`${this.#damagedTriangles} triangles with invalid coordinates are not shown.`);
+		}
+		if (this.#bodies.length === 0) {
+			throw new ModelError([`The file contains no ${this.#damagedTriangles > 0 ? 'usable ' : ''}triangles.`, ...this.#warnings].join(' '));
 		}
 		return {
 			format,

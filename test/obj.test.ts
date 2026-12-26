@@ -310,7 +310,7 @@ test('coordinates beyond 32 bits are left out and reported', async () => {
 	const model = await parse({ 'a.obj': `${SQUARE}v 1e39 0 0\nf 1 2 3\nf 1 2 5\n` });
 	assertBounds(model, { min: [0, 0, 0], max: [2, 3, 0] });
 	assert.deepEqual(model.warnings, ['1 triangles with invalid coordinates are not shown.']);
-	await assertFails({ 'a.obj': `${SQUARE}v 0 0 -1e200\nf 1 2 5\n` }, /no triangles/);
+	await assertFails({ 'a.obj': `${SQUARE}v 0 0 -1e200\nf 1 2 5\n` }, /no usable triangles/);
 });
 
 test('long lines may be continued, and what is left out is reported', async () => {

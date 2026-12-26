@@ -142,6 +142,7 @@ test('broken files name the problem', async () => {
 	await assertFails({ 'a.stl': text.slice(0, text.lastIndexOf('endsolid')) }, /cut off/);
 	await assertFails({ 'a.stl': 'This is a letter and not a model. '.repeat(10) }, /not an STL file/);
 	await assertFails({ 'a.stl': binary('', []) }, /no triangles/);
+	await assertFails({ 'a.stl': binary('', [Array(9).fill(NaN), Array(9).fill(Infinity)]) }, /no usable triangles\. 2 triangles with invalid coordinates/);
 	await assertFails({ 'a.stl': 'solid empty\nendsolid empty' }, /no triangles/);
 	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1,5 0 0')}endsolid` }, /Line 5: “1,5” is not a number/);
 	await assertFails({ 'a.stl': `solid\n${ONE.replace('vertex 1 0 0', 'vertex 1 0')}endsolid` }, /Line 5: a number is missing/);
