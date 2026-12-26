@@ -299,6 +299,16 @@ test('a file may mix all kinds of line ends', async () => {
 	}
 });
 
+test('a comment can follow a name with a #', async () => {
+	const colours = 'newmtl Material\nKd 0 0 1\nnewmtl Material #25\nKd 1 0 0\n';
+	const expected = [['Material #25', '#ff0000'], ['Material #25 # old', '#ff0000'], ['Material #25 #old # x', '#ff0000'], ['Material #26 # old', '#0000ff'], ['Material ##25', '#0000ff'], ['Mat #25 # old', undefined]] as const;
+	for (const [name, color] of expected) {
+		const model = await parse({ 'a.obj': `mtllib a.mtl\n${SQUARE}usemtl ${name}\nf 1 2 3\n`, 'a.mtl': colours });
+		assert.equal(model.bodies[0]?.color, color, name);
+		assert.equal(model.warnings.length, color ? 0 : 1, name);
+	}
+});
+
 test('blank lines take no noticeable time', async () => {
 	const start = performance.now();
 	await parse({ 'a.obj': `${SQUARE}${'\n'.repeat(1_000_000)}f 1 2 3\n` });

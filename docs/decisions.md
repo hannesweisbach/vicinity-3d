@@ -91,7 +91,7 @@ what, why, and which packages it affects.
 - **OBJ faces that cross themselves are covered roughly,** with a warning. The exact shape
   would need corners that are not in the file.
 - **In OBJ, a `#` can be a part of a name,** as in "Material #25". The complete name of a
-  material is tried first, then the text before the `#`. For this, all colour files are read
+  material is tried first, then the text before each `#`, the longest first. For this, all colour files are read
   before the first face, wherever the file names them. Names of parts are not shortened.
   All names keep their spaces, also double ones, because file names can contain them.
 - **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its

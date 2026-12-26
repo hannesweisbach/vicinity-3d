@@ -193,10 +193,13 @@ function withoutCommentAfterName(name: string): string {
 	return name.replace(/\s#\s.*$/, '').trimEnd();
 }
 
-/** The complete name comes first, because names such as “Material #25” are common. Otherwise, a comment follows the name. */
+/**
+ * The longest part that is a known name, because names such as “Material #25” are common. A
+ * comment can follow them, as in “Material #25 # old”.
+ */
 function materialName(name: string, materials: Map<string, Material>): string {
-	const short = name.replace(/\s#.*$/, '').trimEnd();
-	return !materials.has(name) && materials.has(short) ? short : name;
+	const shorter = [...name.matchAll(/\s+#/g)].map(({ index }) => name.slice(0, index)).reverse();
+	return [name, ...shorter].find((known) => materials.has(known)) ?? name;
 }
 
 /** Numbers in OBJ start at 1. Negative ones count back from the last element so far. */
