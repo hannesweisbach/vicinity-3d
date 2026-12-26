@@ -49,8 +49,10 @@ Read the three mesh formats into `ModelDoc`, in a worker thread.
 - `ModelBuilder` keeps those rules for plain triangles. It has no faces and edges yet;
   packages 05, 09 and 10 have to extend it or build their shapes themselves.
 - **A cut-off OBJ file cannot always be recognised.** The format has no end mark, so a file
-  that stops exactly between two lines looks complete. The reload in package 07 will show
-  the rest as soon as it is written.
+  that stops exactly between two lines looks complete. If it stops inside a face, the last
+  number may have lost digits. Then there is a warning, also for complete files without a
+  line end after the last face. The reload in package 07 will show the rest as soon as it
+  is written.
 - **One huge OBJ face can still be slow.** A face with 10,000 corners that crosses itself
   takes 6 s, and the time grows with the square of the number. No real file is known to have one.
 - **A few triangles can have vertices of their own,** where the normals of the file are

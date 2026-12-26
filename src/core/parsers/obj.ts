@@ -64,7 +64,7 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 			colorFiles += await readMaterials(nameIn(line), materials, readCompanion, model);
 		}
 	}
-	for (const { line, number } of statementsOf(text)) {
+	for (const { line, number, hasEnd } of statementsOf(text)) {
 		const where = `Line ${number}`;
 		const [keyword = '', ...words] = withoutComment(line).split(/\s+/);
 		switch (keyword) {
@@ -94,6 +94,10 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				const directions = corners.map(([, , normal]) => (hasNormals ? normalIndexOf(normal, normals.length / 3) : -1));
 				if (corners.length < 3) {
 					throw new ModelError(`${where}: a face needs at least three corners.`);
+				}
+				if (!hasEnd) {
+					// “f 10 20 30” may have become “f 10 20 3”. Complete files can look like this too.
+					model.warn(`Line ${number} has no line end, so the file may be cut off there. In that case, the last face is wrong.`);
 				}
 				const { triangles, isCrossing } = triangulate(vertices, positions);
 				if (isCrossing) {
@@ -155,20 +159,20 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 }
 
 /** A backslash at the end continues a line, but not a comment. */
-function* statementsOf(text: string): Generator<{ line: string; number: number }> {
+function* statementsOf(text: string): Generator<{ line: string; number: number; hasEnd: boolean }> {
 	let unfinished = '';
 	let lastLine = 0;
-	for (const { line, number } of linesOf(text)) {
+	for (const { line, number, hasEnd } of linesOf(text)) {
 		lastLine = number;
 		if (line.endsWith('\\') && !line.includes('#')) {
 			unfinished += `${line.slice(0, -1)} `;
 			continue;
 		}
-		yield { line: unfinished ? (unfinished + line).trim() : line, number };
+		yield { line: unfinished ? (unfinished + line).trim() : line, number, hasEnd };
 		unfinished = '';
 	}
 	if (unfinished) {
-		yield { line: unfinished.trim(), number: lastLine };
+		yield { line: unfinished.trim(), number: lastLine, hasEnd: false };
 	}
 }
 

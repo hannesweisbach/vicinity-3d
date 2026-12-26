@@ -348,6 +348,18 @@ test('long lines may be continued, and what is left out is reported', async () =
 	assert.match(damaged.warnings.join(), /colours in a.mtl .* Line 2: “red” is not a number/);
 });
 
+test('a file that may be cut off inside a face is reported', async () => {
+	const text = `${Array.from({ length: 30 }, (_, i) => `v ${i} ${i * i} 0\n`).join('')}f 1 2 3\n`;
+	for (const end of ['f 10 20 3', 'f 10 20 30', 'f 10 20 30 ', 'f 10 20 30 \\\n', 'f 10//1 20//1 3/']) {
+		const { warnings } = await parse({ 'a.obj': text + end });
+		assert.deepEqual(warnings, ['Line 32 has no line end, so the file may be cut off there. In that case, the last face is wrong.'], end);
+	}
+	// A line that ends is complete. Without its end, a line of another kind cannot change a face before it.
+	for (const end of ['', 'f 10 20 30\n', 'f 10 20 30\r', 'f 10 20 30\r\n', 'f 10 20 30\n  ', 'f 10 20 30\n# end', 'f 10 20 30\nv 1 2 3']) {
+		assert.deepEqual((await parse({ 'a.obj': text + end })).warnings, [], end);
+	}
+});
+
 test('broken files name the problem', async () => {
 	await assertFails({ 'a.obj': '' }, /empty/);
 	await assertFails({ 'a.obj': new Uint8Array([0x64, 0x86, 3, 0, 0, 0]) }, /compiled object file/);

@@ -80,6 +80,9 @@ what, why, and which packages it affects.
   that does not exist. A wrong line in a `.mtl` file only affects its own colour. A facet
   in a text STL needs exactly three corners, otherwise the file fails too. So does a file
   that ends inside a facet, because the last number may have lost some of its digits.
+- **An OBJ file that ends inside the line of a face only causes a warning.** The last face may be
+  wrong, but complete files without a final line end look the same. A text STL is refused,
+  because it needs an `endfacet`.
 - **OBJ faces without normals are flat, and the others keep theirs.** That is no damage, so
   there is no warning.
 - **In glTF files, only damage in the shown scene matters.** Other scenes, lines, points and
