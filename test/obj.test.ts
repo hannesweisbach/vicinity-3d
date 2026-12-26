@@ -241,6 +241,17 @@ test('a # can be a part of a name', async () => {
 	assert.deepEqual(model.bodies.map(({ name, color }) => [name, color]), [['Bolt #1', '#ff0000'], ['Bolt #2', '#00ff00'], ['Bolt #3', undefined]]);
 });
 
+test('a file may mix all kinds of line ends', async () => {
+	for (const ends of ['\r\r\r\r\n\r', '\n\n\n\r\n\n', '\r\n\r\n\n\r\r\n']) {
+		const separators = ends.match(/\r\n|\r|\n/g) ?? [];
+		const text = ['v 0 0 0', 'v 1 0 0', 'v 1 1 0', 'f 1 2 3', 'wrong', 'f 1 2 9'].map((line, i) => line + (separators[i % separators.length] as string)).join('');
+		await assertFails({ 'a.obj': text }, /Line 6: this face uses element 9/);
+		const model = await parse({ 'a.obj': text.replace('f 1 2 9', '') });
+		assert.equal(trianglesOf(model), 1);
+		assert.match(model.warnings.join(), /The first one is line 5/);
+	}
+});
+
 test('blank lines take no noticeable time', async () => {
 	const start = performance.now();
 	await parse({ 'a.obj': `${SQUARE}${'\n'.repeat(1_000_000)}f 1 2 3\n` });
