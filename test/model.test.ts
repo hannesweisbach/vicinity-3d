@@ -87,10 +87,18 @@ test('a placement turns and moves points, and only turns directions', () => {
 });
 
 test('a model can be handed over without copying its geometry', () => {
-	const model = boxModel();
-	const received = structuredClone(model, { transfer: transferables(model) });
-	assert.deepEqual(received, boxModel());
+	const large = () => {
+		const model = boxModel();
+		shapeOf(model).positions = Float32Array.from({ length: 30_000 }, (_, i) => i);
+		return model;
+	};
+	const model = large();
+	const { indices } = shapeOf(model);
+	assert.deepEqual(structuredClone(model, { transfer: transferables(model) }), large());
 	assert.equal(shapeOf(model).positions.length, 0);
+	// Handing over many small buffers takes much longer than copying them.
+	assert.equal(shapeOf(model).indices.length, indices.length);
+	assert.deepEqual(transferables(boxModel()), []);
 });
 
 test('a mesh without faces and a drawing without triangles are valid', () => {
