@@ -15,7 +15,10 @@ interface Material {
 interface Piece {
 	part: string;
 	material: string;
-	/** Three corners for each triangle, as indices into the lists of the file. A normal of -1 is missing, and one behind the end of the list is wrong. */
+	/**
+	 * Three corners for each triangle, as indices into the lists of the file. A triangle without
+	 * normals has -1 for all three. A normal behind the end of the list is wrong.
+	 */
 	vertices: number[];
 	normals: number[];
 }
@@ -79,7 +82,8 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 				}
 				const corners = words.map((word) => word.split('/'));
 				const vertices = corners.map(([vertex]) => indexOf(vertex, positions.length / 3, where));
-				const directions = corners.map(([, , normal]) => (normal ? normalIndexOf(normal, normals.length / 3) : -1));
+				const hasNormals = corners.every(([, , normal]) => normal);
+				const directions = corners.map(([, , normal]) => (hasNormals ? normalIndexOf(normal, normals.length / 3) : -1));
 				if (corners.length < 3) {
 					throw new ModelError(`${where}: a face needs at least three corners.`);
 				}
@@ -193,7 +197,7 @@ function indexOf(word: string | undefined, count: number, where: string): number
 }
 
 /** Normals may follow after the faces. The model builder reports those that do not exist. */
-function normalIndexOf(word: string, count: number): number {
+function normalIndexOf(word: string | undefined, count: number): number {
 	const number = Number(word);
 	const index = number < 0 ? count + number : number - 1;
 	return Number.isInteger(index) && index >= 0 ? index : Infinity;
@@ -259,25 +263,35 @@ function triangulate(vertices: number[], positions: number[]): { triangles: numb
 
 type Triple = [number, number, number];
 
-/** One vertex for each combination of position and normal that the piece uses. */
+/**
+ * One vertex for each combination of position and normal that the piece uses. If only some
+ * triangles have normals, each of the others gets vertices of its own and is flat.
+ */
 function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {
-	const hasNormals = piece.normals.length > 0 && !piece.normals.includes(-1);
+	const hasNormals = piece.normals.some((normal) => normal !== -1);
 	const numbers = new Map<number, number>();
 	const used: { positions: number[]; normals: number[] } = { positions: [], normals: [] };
 	const indices = new Uint32Array(piece.vertices.length);
 	const normalCount = normals.length / 3;
+	/** The normal of the current triangle, if the file has none for it. */
+	let flat: Triple | undefined;
 	for (let i = 0; i < indices.length; i++) {
+		if (i % 3 === 0) {
+			flat = hasNormals && piece.normals[i] === -1 ? directionOf(piece.vertices.slice(i, i + 3), positions) : undefined;
+		}
 		const vertex = piece.vertices[i] as number;
 		const normal = hasNormals ? Math.min(piece.normals[i] as number, normalCount) : 0;
 		const key = vertex * (normalCount + 1) + normal;
-		let index = numbers.get(key);
+		let index = flat ? undefined : numbers.get(key);
 		if (index === undefined) {
-			index = numbers.size;
-			numbers.set(key, index);
+			index = used.positions.length / 3;
+			if (!flat) {
+				numbers.set(key, index);
+			}
 			for (let axis = 0; axis < 3; axis++) {
 				used.positions.push(positions[vertex * 3 + axis] as number);
 				if (hasNormals) {
-					used.normals.push(normals[normal * 3 + axis] as number);
+					used.normals.push((flat ? flat[axis] : normals[normal * 3 + axis]) as number);
 				}
 			}
 		}
@@ -288,6 +302,18 @@ function meshOf(piece: Piece, positions: number[], normals: number[]): RawMesh {
 		normals: hasNormals ? Float32Array.from(used.normals) : undefined,
 		indices,
 	};
+}
+
+/** Where the front of a triangle faces, as a vector of any length. */
+function directionOf(triangle: number[], positions: number[]): Triple {
+	const [a = 0, b = 0, c = 0] = triangle.map((vertex) => vertex * 3);
+	const side = (to: number, axis: number) => (positions[to + axis] as number) - (positions[a + axis] as number);
+	const [x = 0, y = 0, z = 0] = [0, 1, 2].map((axis) => {
+		const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+		return side(b, u) * side(c, v) - side(b, v) * side(c, u);
+	});
+	// A triangle without an area has no direction and cannot be seen. Any will do.
+	return x === 0 && y === 0 && z === 0 ? [0, 0, 1] : [x, y, z];
 }
 
 /** @param names The rest of the line: one file name, which may contain spaces, or several. */

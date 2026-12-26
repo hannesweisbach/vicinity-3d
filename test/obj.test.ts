@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { srgbToHex } from '../src/core/color.ts';
+import type { ModelDoc } from '../src/core/model.ts';
 import { areaOf, assertBounds, assertFails, fixture, fixtureJson, parse, trianglesOf, volumeOf } from './helpers/parse.ts';
 
 const SQUARE = 'v 0 0 0\nv 2 0 0\nv 2 3 0\nv 0 3 0\n';
@@ -123,6 +124,26 @@ test('normals are used if every corner has a sensible one', async () => {
 		assert.equal(flat.shapes[0]?.normals, undefined);
 		assert.equal(flat.warnings.length, warnings);
 	}
+});
+
+test('a face without normals is flat, and the others keep theirs', async () => {
+	// The step at the end is upright, so its flat normal differs from those of the file.
+	const vertices = 'v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 1 0 5\nv 1 1 5\nvn 1 0 1\n';
+	const smooth = 'f 1//1 2//1 3//1 4//1\n';
+	const normalsOf = (model: ModelDoc) => {
+		const { normals = [], indices = [] } = model.shapes[0] ?? {};
+		return Array.from(indices, (vertex) => [0, 1, 2].map((axis) => Math.round((normals[vertex * 3 + axis] ?? NaN) * 1000) / 1000));
+	};
+	const [slanted, flat] = [[0.707, 0, 0.707], [1, 0, 0]];
+	for (const step of ['f 2 3 6 5\n', 'f 2//1 3//1 6//1 5\n', 'f 2/ 3/ 6/ 5/\n']) {
+		const model = await parse({ 'a.obj': `${vertices}${smooth}${step}` });
+		assert.deepEqual(normalsOf(model), [...Array(6).fill(slanted), ...Array(6).fill(flat)], step);
+		assert.deepEqual(model.warnings, []);
+	}
+	// This also holds if most of the part has no normals, or if a face has no area.
+	const mostly = await parse({ 'a.obj': `${vertices}f 2 3 6 5\nf 1 1 2\n${smooth}` });
+	assert.deepEqual(normalsOf(mostly), [...Array(6).fill(flat), ...Array(3).fill([0, 0, 1]), ...Array(6).fill(slanted)]);
+	assert.deepEqual(mostly.warnings, []);
 });
 
 test('large coordinates keep the digits that 32 bits would lose', async () => {
