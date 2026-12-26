@@ -27,7 +27,7 @@ export function decodeText(bytes: Uint8Array): string {
 	try {
 		return new TextDecoder().decode(bytes);
 	} catch {
-		throw new ModelError('This text file is too large. Export the model in a binary format, for example binary STL or GLB.');
+		throw new ModelError('This text file is too large. Export the model in a binary format, for example binary STL.');
 	}
 }
 

@@ -142,3 +142,15 @@ what, why, and which packages it affects.
 - **Remarks of the parsers are shown** at the bottom of the viewer, closed at first.
 - **The same model can be open in several tabs.** They share the host, but each has its own
   camera.
+
+## 2026-12-25: glTF after the first release
+
+- **The extension does not open `.glb` and `.gltf` files yet.** This changes the list of formats
+  in the plan. The reader from package 04 works: 229 official sample files gave the same number
+  of triangles and the same size as a separate reader. But each review found more damaged files
+  that it showed wrongly, and the CAD programs this extension is made for export STL or STEP.
+- **The reader and its tests stay,** so that they keep working. `MODEL_EXTENSIONS` lists what is
+  offered. `formatOf` and `loadModel` still know glTF.
+- **When it returns, a library should check the files.** `@gltf-transform/core` only decodes, so
+  package 04 contains many checks of its own. The validator of Khronos does most of them. See
+  [package 22](plan/22-gltf.md).

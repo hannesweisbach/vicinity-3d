@@ -68,6 +68,12 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 |---|---|---|---|
 | [21: Documentation and publishing](21-release.md) | 15 | M | Publish on the VS Code Marketplace and Open VSX. |
 
+## H. After the first release
+
+| Package | Needs | Size | Goal |
+|---|---|---|---|
+| [22: glTF](22-gltf.md) | 21 | M | Open `.glb` and `.gltf` files again, with a library that checks them. |
+
 ## Order
 
 - **Simple:** by number, one after the other.
@@ -79,6 +85,7 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 - Annotations are stored next to the model as `<model file>.notes.json`. Agents use that file or the MCP server.
 - Source files (`.scad`, `.sc`, `.mitcad`) are only linked. The user or the agent runs the export.
 - Not planned for now: opening source files directly, a "Send to Claude Code" button, Copilot tools, glTF textures and animation, vscode.dev.
+- glTF comes after the first release. The reader exists, but the extension does not offer it.
 
 ## Needed from the user
 
