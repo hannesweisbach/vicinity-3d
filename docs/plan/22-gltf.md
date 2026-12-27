@@ -21,6 +21,7 @@ Open `.glb` and `.gltf` files again, with a library that checks them.
 - `MODEL_EXTENSIONS`, `package.json` and `README.md` offer glTF again
 - The size limit in `checkSize` accepts valid files whose parts share one vertex buffer. See *Watch out*.
 - Parts with a skin have the right place and size, and embedded data is read with and without base64. See *Watch out*.
+- Primitives of one mesh with the same material become one body. See *Watch out*.
 - `.gltf` keeps opening as text by default: a second view type with the priority `option`
 
 ## Acceptance check
@@ -64,6 +65,13 @@ triangle shrank to one point. The validator accepts such a file, because it is v
 share one shape, and `keyOf` rounds the scaling. Copies scaled `[1000, 0.0002, 0.0002]` and
 `[1000, 0.0004, 0.0004]` count as the same, so one of them has the wrong thickness. Round each
 direction relative to its own size.
+
+**A part that is stored face by face becomes many bodies.** `gltf.ts` makes a body of each primitive,
+although package 04 says one for each material. A box with one primitive for each face becomes six
+bodies with the same name, and package 10 cannot find the edges between them. Files from
+OpenCASCADE can look like this, because its writer only merges the faces of a part if a program asks
+for it (`SetMergeFaces`). Collect the primitives of a mesh by material, as `obj.ts` does. `keyOf`, which
+finds shapes that are used again, must then count for the collected primitives.
 
 ## Handoff notes
 
