@@ -19,8 +19,8 @@ export interface ScreenshotOptions {
 }
 
 export type HostToWebview =
-	/** The model is still loading; `text` says what is happening. */
-	| { type: 'progress'; text: string }
+	/** The model is still loading; `text` says what is happening. `action` is the label of a button that sends `stop`. */
+	| { type: 'progress'; text: string; action?: string }
 	/** A new model, or a new version of it. Ends `progress` and removes a `problem`. */
 	| { type: 'model'; model: ModelDoc; sha256: string }
 	/** Loading failed, or needs the user's agreement. Ends `progress`. The last good model stays visible. */
@@ -41,6 +41,8 @@ export type WebviewToHost =
 	| { type: 'ready' }
 	/** The user wants to load the file now, even if it is very large. After a problem, this also agrees to what its button offers. */
 	| { type: 'reload' }
+	/** The user does not want to wait for the model any longer. */
+	| { type: 'stop' }
 	| { type: 'changeNotes'; change: NotesChange }
 	/** The user removed the agent's highlights. */
 	| { type: 'dismissHighlights' }

@@ -173,10 +173,15 @@ body {
 	pointer-events: auto;
 }
 
-.notice-problem {
+/* A text, and sometimes a button. */
+.notice-problem,
+.notice-progress {
 	display: flex;
 	align-items: center;
 	gap: 10px;
+}
+
+.notice-problem {
 	border-color: var(--vscode-inputValidation-errorBorder);
 }
 
@@ -191,7 +196,7 @@ body {
 	}
 }
 
-.notice-problem button {
+.notice button {
 	flex: none;
 	padding: 4px 10px;
 	border: 1px solid var(--vscode-button-border, transparent);

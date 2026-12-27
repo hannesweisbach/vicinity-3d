@@ -5,7 +5,7 @@ import type { HostToWebview, WebviewToHost } from '../shared/messages.ts';
 import { ModelLoader } from '../worker/client.ts';
 import { webviewHtml } from './html.ts';
 import type { ModelHostEnvironment } from './modelHost.ts';
-import { ModelHost } from './modelHost.ts';
+import { ModelHost, patienceFor } from './modelHost.ts';
 
 export const VIEW_TYPE = 'vicinity3d.viewer';
 
@@ -48,6 +48,7 @@ export class ModelEditorProvider implements vscode.CustomReadonlyEditorProvider<
 		return new ModelDocument(uri, {
 			load: (file, options) => this.#loader.load(file, options),
 			reloadDelay: () => vscode.workspace.getConfiguration('vicinity3d', uri).get('reloadDelay', 300),
+			patience: patienceFor,
 		});
 	}
 
@@ -69,6 +70,8 @@ export class ModelEditorProvider implements vscode.CustomReadonlyEditorProvider<
 		webview.onDidReceiveMessage((message: WebviewToHost) => {
 			if (message.type === 'reload') {
 				host?.reload();
+			} else if (message.type === 'stop') {
+				host?.stopLoading();
 			} else if (message.type === 'ready' && host) {
 				unsubscribe();
 				unsubscribe = host.subscribe(send);

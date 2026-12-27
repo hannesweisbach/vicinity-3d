@@ -1,15 +1,15 @@
 /** Short messages above the picture. Before the first model, they are in the middle of the empty page. */
 export class Notices {
 	readonly #element: HTMLElement;
-	readonly #onAction: () => void;
-	readonly #progress = document.createElement('p');
+	readonly #actions: { onProblem: () => void; onProgress: () => void };
+	readonly #progress = document.createElement('div');
 	readonly #problem = document.createElement('div');
 	readonly #warnings = document.createElement('details');
 
-	/** @param onAction The user pressed the button of a problem. */
-	constructor(element: HTMLElement, onAction: () => void) {
+	/** @param actions The user pressed the button of a problem or of the progress. */
+	constructor(element: HTMLElement, actions: { onProblem: () => void; onProgress: () => void }) {
 		this.#element = element;
-		this.#onAction = onAction;
+		this.#actions = actions;
 		this.#progress.className = 'notice notice-progress';
 		this.#progress.setAttribute('role', 'status');
 		this.#problem.className = 'notice notice-problem';
@@ -17,8 +17,8 @@ export class Notices {
 		this.#warnings.className = 'notice notice-warnings';
 	}
 
-	showProgress(text: string): void {
-		this.#progress.textContent = `${text} …`;
+	showProgress(text: string, action?: string): void {
+		fill(this.#progress, action ? text : `${text} …`, action, this.#actions.onProgress);
 		// The page itself says that it is loading, until there is something better to say.
 		if (!this.#progress.isConnected) {
 			this.#replace(this.#progress, this.#problem, this.#warnings);
@@ -26,16 +26,7 @@ export class Notices {
 	}
 
 	showProblem(text: string, action?: string): void {
-		const message = document.createElement('span');
-		message.textContent = text;
-		this.#problem.replaceChildren(message);
-		if (action) {
-			const button = document.createElement('button');
-			button.type = 'button';
-			button.textContent = action;
-			button.addEventListener('click', this.#onAction);
-			this.#problem.append(button);
-		}
+		fill(this.#problem, text, action, this.#actions.onProblem);
 		this.#replace(this.#problem, this.#warnings);
 	}
 
@@ -52,5 +43,19 @@ export class Notices {
 	/** Shows the first element, and keeps the others if they are shown already. */
 	#replace(first?: HTMLElement, ...kept: HTMLElement[]): void {
 		this.#element.replaceChildren(...(first ? [first] : []), ...kept.filter((element) => element.isConnected));
+	}
+}
+
+/** Shows a text, and a button if it has a label. */
+function fill(notice: HTMLElement, text: string, action: string | undefined, onAction: () => void): void {
+	const message = document.createElement('span');
+	message.textContent = text;
+	notice.replaceChildren(message);
+	if (action) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.textContent = action;
+		button.addEventListener('click', onAction);
+		notice.append(button);
 	}
 }

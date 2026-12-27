@@ -71,6 +71,8 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 				stop = host.subscribe((answer) => void page.evaluate(`receive(${JSON.stringify(pack(answer))})`).catch(() => {}));
 			} else if (message.type === 'reload') {
 				host.reload();
+			} else if (message.type === 'stop') {
+				host.stopLoading();
 			}
 		});
 		await page.addInitScript(`${VS_CODE.replace('SAVED', JSON.stringify(saved) ?? 'undefined')}\n${before}`);
@@ -152,6 +154,19 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 		assert.deepEqual(other.sent, [{ type: 'ready' }, { type: 'reload' }]);
 		await writeFile(file, await fixture('box-ascii.stl'));
 		await hasSize(other, '40 × 20 × 10');
+	});
+
+	test('loading that takes unusually long can be stopped', async () => {
+		const file = join(hosts.dir, 'slow.stl');
+		await writeFile(file, await fixture('box-ascii.stl'));
+		const tab = await show(hosts.open(file, { patience: () => 200, load: hosts.slowAtFirst() }));
+		const progress = tab.page.getByRole('status').filter({ hasText: 'unusually long' });
+		await progress.getByRole('button', { name: 'Stop' }).click();
+		assert.match(await tab.page.getByRole('alert').innerText(), /^Loading was stopped\.\s*Try again$/);
+		await progress.waitFor({ state: 'detached' });
+		await writeFile(file, await fixture('bracket-coarse.stl'));
+		await hasSize(tab, '80 × 60 × 58');
+		assert.deepEqual(tab.errors, []);
 	});
 
 	test('a tab that was hidden shows the same view of the newest version', async () => {
