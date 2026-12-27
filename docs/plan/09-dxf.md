@@ -27,6 +27,7 @@ Show 2D drawings in the same viewer.
 ## Watch out
 
 - `dxf-parser` returns plain entities; the conversion to curves is ours.
+- A DXF file ends with `EOF`. Without it, the file is cut off: say so.
 - `ModelDoc` keeps large coordinates in the placement, not in the points. A placement cannot scale or mirror, so do that to the curves of a block.
 - Colours can come from the entity, its layer or its block.
 - The units come from `$INSUNITS`; report `unknown` if it is missing.

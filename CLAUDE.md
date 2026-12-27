@@ -53,6 +53,26 @@ The user merges without squashing, so every commit lands on `main` as it is.
   `git push --force-with-lease` is fine until the review starts. After that, add
   commits instead. Never rewrite `main`.
 
+## Reading files
+
+Reading a file must never do the following, the worst first:
+
+1. run code that comes from the file
+2. crash the extension or VS Code
+3. use up time or memory without end. Files are read in a worker thread, and the user can stop it.
+
+Within these limits:
+
+- Support what real programs write. Use what shows that a file is damaged or cut off: its size,
+  its counts, its end marker.
+- A damaged model on screen is better than a crash, and better still with a message that
+  something is wrong.
+- Files come from CAD programs. We do not try to withstand every malicious file, and add no code
+  for files that no real program writes. A message is enough for them. List them in the handoff
+  notes as not supported.
+- A review finding only blocks a merge if it breaks one of the three limits, or if a file that a
+  real program writes, or that is cut off, is refused or shown wrongly without a reason.
+
 ## Commands
 
 ```sh
