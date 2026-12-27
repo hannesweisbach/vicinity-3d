@@ -71,7 +71,9 @@ Within these limits:
   for files that no real program writes. A message is enough for them. List them in the handoff
   notes as not supported.
 - A review finding only blocks a merge if it breaks one of the three limits, or if a file that a
-  real program writes, or that is cut off, is refused or shown wrongly without a reason.
+  real program writes is refused or shown wrongly without a reason. The same goes for a cut-off
+  file, if the format shows that it is cut off. What the handoff notes list as a known limit does
+  not block.
 
 ## Commands
 
