@@ -60,6 +60,11 @@ transform and say in the warning that the part may be in the wrong place.
 triangle shrank to one point. The validator accepts such a file, because it is valid. In Node,
 `fetch` read both kinds correctly in a test.
 
+**Very thin copies of a part can get the thickness of another copy.** Copies with the same scaling
+share one shape, and `keyOf` rounds the scaling. Copies scaled `[1000, 0.0002, 0.0002]` and
+`[1000, 0.0004, 0.0004]` count as the same, so one of them has the wrong thickness. Round each
+direction relative to its own size.
+
 ## Handoff notes
 
 _None yet._
