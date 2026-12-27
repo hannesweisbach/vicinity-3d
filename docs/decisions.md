@@ -65,3 +65,58 @@ what, why, and which packages it affects.
   newer one. It uses draft 7, which VS Code supports completely.
 - **`ajv` is a development dependency** and checks the schema in tests. Package 11
   decides how the extension checks files at run time.
+
+## 2026-12-24: STL and glTF parsers (package 04)
+
+- **OBJ has a package of its own,** [23](plan/23-obj.md). Its reader exists, but reviews kept finding
+  files that it showed wrongly. STL and the viewer should not wait for that.
+- **STL is shown with Z up,** as is usual in CAD. The format does not say which axis is up.
+- **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
+  coordinate gives a wrong model. Without colours and normals the geometry is complete, so
+  they only cause a warning. A facet in a text STL needs exactly three corners, otherwise the
+  file fails too. So does a file that ends inside a facet, because the last number may have lost
+  some of its digits. If only the last `endsolid` is missing, the model is shown with a warning.
+- **In glTF files, only damage in the shown scene matters.** Other scenes, lines, points and
+  animations are not drawn, so their data is not read.
+- **Triangles that contradict their normals are shaded flat,** and only those. The order of
+  the corners decides what is outside. Rounding turns very thin triangles around, so there
+  is no warning if they are too small to be seen. If most of the surface contradicts, the
+  part has no normals.
+- **Text that is not UTF-8 is read as Windows-1252,** always the whole file. If a file mixes both,
+  its names are garbled. Line ends may be mixed. They are counted as
+  in VS Code, so that the line numbers in messages are the same there.
+- **Text STL is read line by line,** and only the start of a line counts. So comments can stand
+  anywhere, also before the first `solid`. The format allows several statements in one line too,
+  but we know of no program that writes that. Such a file is refused, because its facets do not
+  have three corners.
+- **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
+  Without an error, it cuts missing data short, ignores wrong references, and reads the same
+  vertex again and again if a file gives 0 as the distance between them. Positions are
+  calculated from the file itself, because the library changes matrices that slant or
+  flatten a part.
+- **Draco and meshopt compression are not supported.** The message says so and asks for an
+  export without compression. It would need extra decoders; add them if users ask. What
+  counts is whether a part has data, not whether the file names the compression: some files
+  contain an uncompressed copy, and others do not say that they need a decoder. By the
+  standard, a part without data has all its corners at zero. It is refused, because nobody
+  could see it.
+- **glTF models have a maximum size:** 20 million triangles, 60 million corners and 200,000
+  parts, with every copy counted. A small file can describe any number of copies, and without a
+  limit it would block the worker for minutes. In other formats, the size
+  of the file limits the model. A model just below the limit takes about 13 s and 1 GB. A part that only lists
+  the corners that are not at zero may have at most one million.
+- **A model may only name other files by relative paths.** An absolute path to a server
+  would make Windows send the user's login there.
+- **Models are read in a process of their own,** not in a thread as planned. When a list in V8
+  gets too long, V8 ends the whole process, also from a thread and whatever memory limit the
+  thread has. With an OBJ file of 200 MB, that would have ended all extensions of VS Code. Now only
+  the process that reads the file ends, and the user gets a message. Starting it takes 0.1 to
+  0.3 s, and handing over a model of 250 MB about 1 s more than from a thread. The process ends
+  after 30 s without work. Otherwise it would keep up to 1 GB after a large model.
+- **The process may use 2 GB of memory for its JavaScript data.** That was enough for an OBJ file
+  with 4.5 million triangles. Callers can allow up to 4 GB. More has no effect in VS Code. Binary
+  data is not included; for that, the size of the file is the limit.
+- **`transferables` is gone** from `model.ts`, because buffers cannot be handed over to another
+  process. `src/worker/packing.ts` copies them.
+- **`companions` also lists missing files** (a change to `model.ts`), because an exporter
+  may write them after the model.

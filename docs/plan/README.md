@@ -24,10 +24,11 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 
 | Package | Needs | Size | Goal |
 |---|---|---|---|
-| [04: STL, OBJ and glTF parsers](04-mesh-parsers.md) | 03 | M | Read the three mesh formats into `ModelDoc`, in a worker thread. |
+| [04: STL and glTF parsers](04-mesh-parsers.md) | 03 | M | Read STL and glTF files into `ModelDoc`, in a process of their own. |
 | [05: STEP parser](05-step-parser.md) | 02, 03 | M | Read STEP files with exact surfaces, edges, part names and colours. |
 | [06: Webview renderer](06-renderer.md) | 03 | M | Draw a `ModelDoc` and move around it. Developed in a plain browser page, without VS Code. |
 | [07: Editor and automatic reload](07-editor-reload.md) | 04, 06 | M | The first usable viewer: open a file in VS Code and see it update when it changes. |
+| [23: OBJ files](23-obj.md) | 04 | S | Read OBJ files and their colours into `ModelDoc`. |
 
 ## C. Appearance and DXF
 

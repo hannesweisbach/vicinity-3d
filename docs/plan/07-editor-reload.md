@@ -11,7 +11,7 @@ The first usable viewer: open a file in VS Code and see it update when it change
 ## Read first
 
 - `src/extension/editorProvider.ts`
-- `src/worker/parse.ts`
+- `src/worker/client.ts`
 - `src/shared/messages.ts`
 - `webview/main.ts`
 
@@ -33,7 +33,7 @@ The first usable viewer: open a file in VS Code and see it update when it change
 
 - Many tools save by writing a new file and renaming it. Watch the folder with a pattern, not only the file.
 - Models can lie outside the workspace.
-- Watch the `companions` of the model as well. The hash covers them too.
+- Watch the `companions` of the model as well. The hash covers them too. A `ModelError` also has `companions`: the missing `.bin` file of a glTF model may appear a moment later.
 - If package 05 is finished, include STEP. If not, note it here.
 
 ## Handoff notes
