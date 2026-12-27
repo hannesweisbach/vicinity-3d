@@ -37,6 +37,9 @@ packages [23](23-obj.md) and [22](22-gltf.md).
 - **To read a file:** `new ModelLoader('…/dist/worker.mjs').load(path, { signal, onProgress, memoryLimit })`
   in the extension and in the MCP server. `loadModel(path)` directly gives the same, the
   `ModelDoc` and its hash, but nobody can stop it. It is for tests and scripts.
+- **The reading process ends with the program that started it,** also after an error that nobody
+  caught. Only if a signal ends the program, or Node itself crashes (for example without memory),
+  it first reads its file to the end, or until its memory is used up.
 - **A file that needs too much memory** fails with a `MemoryError`. A higher `memoryLimit` can
   help, up to `LARGEST_MEMORY_LIMIT`. Any other crash of the process is a normal `ModelError`.
   Parsers therefore need no checks for the size of their lists.

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { build } from 'esbuild';
 // @ts-expect-error -- plain JavaScript
 import { workerTarget } from '../esbuild.mjs';
@@ -15,6 +17,21 @@ import { modelProblems } from './helpers/check-model.ts';
 import { fixture, parseLink, trianglesOf } from './helpers/parse.ts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/', import.meta.url));
+
+/** Waits until this process has ended, but not longer than 10 s. */
+async function endOf(pid: number): Promise<void> {
+	const exists = () => {
+		try {
+			return process.kill(pid, 0);
+		} catch {
+			return false;
+		}
+	};
+	for (const start = Date.now(); exists(); ) {
+		assert.ok(Date.now() - start < 10_000, `Process ${pid} has not ended.`);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
 
 describe('process for reading models', () => {
 	let dir: string;
@@ -138,17 +155,40 @@ describe('process for reading models', () => {
 		const first = await work();
 		assert.ok(first > 0);
 		assert.equal(await work(), first);
-		const exists = () => {
-			try {
-				return process.kill(first, 0);
-			} catch {
-				return false;
-			}
-		};
-		while (exists()) {
-			await new Promise((resolve) => setTimeout(resolve, 20));
-		}
+		await endOf(first);
 		assert.notEqual(await work(), first);
+	});
+
+	test('a process that is reading ends with the program that started it', async () => {
+		const script = await write('busy.mjs', `
+			process.on('message', () => {
+				process.send({ type: 'progress', text: String(process.pid) }, () => {
+					for (const end = Date.now() + 15_000; Date.now() < end; );
+				});
+			});
+		`);
+		const program = `
+			const { ModelLoader } = await import(${JSON.stringify(new URL('../src/worker/client.ts', import.meta.url).href)});
+			void new ModelLoader(${JSON.stringify(script)}).load('', { onProgress: (pid) => {
+				console.log(pid);
+				process.exit();
+			} });
+		`;
+		const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', program]);
+		assert.ok(Number(stdout) > 0, stdout);
+		await endOf(Number(stdout));
+	});
+
+	test('a loader that is not reading leaves nothing behind, also without being closed', async (t) => {
+		const listeners = () => process.listenerCount('exit');
+		const before = listeners();
+		const unclosed = new ModelLoader(file('worker.mjs'));
+		t.after(() => unclosed.dispose());
+		assert.equal(listeners(), before);
+		const work = [1, 2].map(() => unclosed.load(join(FIXTURES, 'box-ascii.stl')));
+		assert.equal(listeners(), before + 1);
+		await Promise.all(work);
+		assert.equal(listeners(), before);
 	});
 
 	test('a closed loader stops its work', async () => {

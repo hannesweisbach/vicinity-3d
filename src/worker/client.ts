@@ -51,6 +51,8 @@ export class ModelLoader {
 	#idleTimer: NodeJS.Timeout | undefined;
 	readonly #busy = new Set<Worker>();
 	#isDisposed = false;
+	/** A process that is reading does not notice that this one has ended, until the file is read. An idle one does. */
+	readonly #onExit = () => this.dispose();
 
 	/** @param script The bundled `src/worker/parse.ts`, which is `dist/worker.mjs` in the extension. */
 	constructor(script: string | URL, idleTime = IDLE_TIME) {
@@ -129,6 +131,9 @@ export class ModelLoader {
 		clearTimeout(this.#idleTimer);
 		const worker = this.#idle ?? this.#startWorker(memoryLimit);
 		this.#idle = undefined;
+		if (this.#busy.size === 0) {
+			process.once('exit', this.#onExit);
+		}
 		this.#busy.add(worker);
 		keepAlive(worker, true);
 		return worker;
@@ -155,6 +160,9 @@ export class ModelLoader {
 
 	#release(worker: Worker, isHealthy: boolean): void {
 		this.#busy.delete(worker);
+		if (this.#busy.size === 0) {
+			process.off('exit', this.#onExit);
+		}
 		if (isHealthy && !this.#idle && !this.#isDisposed) {
 			this.#idle = worker;
 			this.#idleTimer = setTimeout(() => this.#endIdle(), this.#idleTime).unref();
