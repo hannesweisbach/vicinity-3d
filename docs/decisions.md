@@ -66,6 +66,35 @@ what, why, and which packages it affects.
 - **`ajv` is a development dependency** and checks the schema in tests. Package 11
   decides how the extension checks files at run time.
 
+## 2026-12-24 to 27: OBJ files (package 23)
+
+- **OBJ parts come from objects (`o`),** and from groups (`g`) only if a file has no
+  objects. Groups inside an object are often regions of one solid. Split into bodies,
+  the edges between them could not be found in package 10. Each `o` starts a new part, also with a
+  name that was there before, so that two bolts can be annotated separately. Groups with the same
+  name are one part, because files return to them.
+- **An OBJ file that ends inside the line of a face only causes a warning.** The last face may be
+  wrong, but complete files without a final line end look the same. A text STL is refused,
+  because it needs an `endfacet`.
+- **OBJ faces without normals are flat if others in the same part have some.** There is a warning,
+  as for damaged normals. We know of no program that mixes them.
+- **OBJ faces that cross themselves are covered roughly,** with a warning. The exact shape
+  would need corners that are not in the file.
+- **In OBJ, a comment needs a space before its `#`.** Older Windows programs write `1.#QNAN0` for
+  numbers that are not valid, and that must not be read as 1. In names, the `#` needs a space
+  behind it as well, because names such as "Material #25" are common. All names keep their
+  spaces, also double ones, because file names can contain them.
+- **If two `.mtl` files define the same name, the first one counts,** as the format says. There is
+  a warning if they differ.
+- **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its
+  meaning. Usually it is the opposite of `d`, but some programs write `Tr 1` for opaque
+  parts. A `Tr` of 1 is therefore read as opaque, and all other values as usual.
+- **`earcut` is a new library,** for OBJ faces that are not convex.
+- **Where an OBJ face is folded is not in the file,** because the format only allows flat faces. A
+  face is therefore divided as it looks along its own normal, which leaves no holes. If one with
+  more than four corners is bent by more than a tenth of its size, there is a warning that it is
+  only shown approximately.
+
 ## 2026-12-24: STL parser and reading process (package 04)
 
 - **OBJ and glTF have packages of their own,** [23](plan/23-obj.md) and [22](plan/22-gltf.md). Their

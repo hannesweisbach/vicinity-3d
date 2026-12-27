@@ -27,7 +27,7 @@ test/           unit, webview and MCP tests, fixtures
 
 The formats are fixed in `src/core/model.ts`, `src/shared/notesFile.ts` with `schemas/notes.schema.json`, and `src/shared/messages.ts`. Their comments hold the rules. Parser tests run their result through `test/helpers/check-model.ts`.
 
-**Libraries:** `three` 0.188, `three-mesh-bvh` 0.10, `occt-wasm` 5.28.0 (pinned exactly), `@gltf-transform/core` (package 22), `dxf-parser` 1.1, `@modelcontextprotocol/sdk`. Tooling follows PDF Live: esbuild, TypeScript, `node --test`, `playwright-core`, `vsce`, `ovsx`, `engines.vscode ^1.100.0`.
+**Libraries:** `three` 0.188, `three-mesh-bvh` 0.10, `occt-wasm` 5.28.0 (pinned exactly), `@gltf-transform/core` (package 22), `earcut` 3.3, `dxf-parser` 1.1, `@modelcontextprotocol/sdk`. Tooling follows PDF Live: esbuild, TypeScript, `node --test`, `playwright-core`, `vsce`, `ovsx`, `engines.vscode ^1.100.0`.
 
 ## Annotation format
 
