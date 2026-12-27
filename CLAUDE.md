@@ -59,7 +59,8 @@ Reading a file must never do the following, the worst first:
 
 1. run code that comes from the file
 2. crash the extension or VS Code
-3. use up time or memory without end. Files are read in a worker thread, and the user can stop it.
+3. use up time or memory without end. Files are read in a process of their own
+   with a memory limit, and the user can stop it.
 
 Within these limits:
 
@@ -92,7 +93,7 @@ node scripts/kernel-check.mjs file.step    # what the STEP kernel reads, with ti
   types use `import type`, and there are no enums, namespaces or parameter
   properties.
 - `src/core` and `src/shared` never import `vscode` or browser APIs. They also
-  run in the parse worker and in the MCP server.
+  run in the process that reads models and in the MCP server.
 - Tabs for indentation, single quotes, `#private` fields.
 - Tell the user what our code cannot read or leaves out, with a reason. For libraries,
   pass on their errors and check for silent failures that we know of.

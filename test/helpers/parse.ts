@@ -73,3 +73,13 @@ export function volumeOf(model: ModelDoc): number {
 		return sum + six / 6;
 	}, 0);
 }
+
+/** Reads a made-up format, whose files only name an STL file with the geometry. */
+export const parseLink: typeof parseModel = async (_format, { name, bytes, readCompanion }) => {
+	const path = new TextDecoder().decode(bytes);
+	const content = await readCompanion(path);
+	if (!content) {
+		throw new ModelError(`The file ${path} cannot be read.`);
+	}
+	return { ...(await parseModel('stl', { name, bytes: content, readCompanion })), companions: [path] };
+};

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Edge, ItemKind, ModelDoc, Placement, Shape } from '../src/core/model.ts';
-import { IDENTITY, findItem, numberBodies, placeDirection, placePoint, refOf, transferables } from '../src/core/model.ts';
+import { IDENTITY, findItem, numberBodies, placeDirection, placePoint, refOf } from '../src/core/model.ts';
 import { BOX_FACES, boxModel } from './helpers/box.ts';
 import { modelProblems } from './helpers/check-model.ts';
 
@@ -84,13 +84,6 @@ test('a placement turns and moves points, and only turns directions', () => {
 	assert.deepEqual(placePoint(TURNED, [40, 20, 10]), [80, 40, 10]);
 	assert.deepEqual(placeDirection(TURNED, [1, 0, 0]), [0, 1, 0]);
 	assert.deepEqual(boxModel([TURNED]).bounds, { min: [80, 0, 0], max: [100, 40, 10] });
-});
-
-test('a model can be handed over without copying its geometry', () => {
-	const model = boxModel();
-	const received = structuredClone(model, { transfer: transferables(model) });
-	assert.deepEqual(received, boxModel());
-	assert.equal(shapeOf(model).positions.length, 0);
 });
 
 test('a mesh without faces and a drawing without triangles are valid', () => {
