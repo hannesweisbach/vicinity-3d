@@ -5,12 +5,16 @@ import { BLOCKED, companionPath, isBlocked, stateOf } from '../core/loadModel.ts
 import { ModelError } from '../core/parsers/input.ts';
 import type { HostToWebview } from '../shared/messages.ts';
 import type { LoadOptions } from '../worker/client.ts';
+import { LARGEST_MEMORY_LIMIT, MemoryError } from '../worker/client.ts';
 
 /** In bytes. Larger files are only loaded if the user agrees. */
 const LARGE_FILE = 300e6;
 
 /** The button for a new version that may be cut off. */
 const SHOW_ANYWAY = 'Show anyway';
+
+/** The button for a file that needs more memory than the setting allows. */
+const ALLOW_MEMORY = `Allow ${LARGEST_MEMORY_LIMIT / 1024} GB`;
 
 /**
  * In ms: after this time, the user is told that a file of this many bytes takes unusually long,
@@ -31,6 +35,8 @@ export interface ModelHostEnvironment {
 	reloadDelay(): number;
 	/** Like `patienceFor`. */
 	patience(bytes: number): number;
+	/** In MB. If a file needs more, the user can allow the largest limit for it. */
+	memoryLimit(): number;
 }
 
 /**
@@ -50,6 +56,7 @@ export class ModelHost {
 	#problem: Extract<HostToWebview, { type: 'problem' }> | undefined;
 	#progress: Extract<HostToWebview, { type: 'progress' }> | undefined;
 	#allowsLarge = false;
+	#allowsMemory = false;
 	/** Until such a version is shown. */
 	#allowsCutOff = false;
 
@@ -89,9 +96,10 @@ export class ModelHost {
 		return () => this.#listeners.delete(listener);
 	}
 
-	/** The user wants to load the file now, even if it is very large or has just turned out to have no proper end. */
+	/** The user wants to load the file now, even if it is very large, and agrees to what the button of a problem offers. */
 	reload(): void {
 		this.#allowsLarge = true;
+		this.#allowsMemory ||= this.#problem?.action === ALLOW_MEMORY;
 		this.#allowsCutOff ||= this.#problem?.action === SHOW_ANYWAY;
 		void this.#load();
 	}
@@ -181,6 +189,7 @@ export class ModelHost {
 		this.#seen.set(this.file, await stateOf(this.file));
 		let companionStates = new Map<string, string>();
 		let problem: { text: string; action: string } | undefined;
+		const memoryLimit = this.#allowsMemory ? LARGEST_MEMORY_LIMIT : this.#environment.memoryLimit();
 		try {
 			const size = await stat(this.file).then((stats) => stats.size, () => 0);
 			if (size > LARGE_FILE && !this.#allowsLarge) {
@@ -189,7 +198,7 @@ export class ModelHost {
 				if (!signal.aborted) {
 					this.#slowTimer = setTimeout(() => this.#setProgress('Loading takes unusually long for a file of this size. It may be damaged.', 'Stop'), this.#environment.patience(size));
 				}
-				const loaded = await this.#environment.load(this.file, { signal, onProgress: (text) => this.#setProgress(text) });
+				const loaded = await this.#environment.load(this.file, { signal, memoryLimit, onProgress: (text) => this.#setProgress(text) });
 				companionStates = loaded.companionStates;
 				// If the shown version has no proper end either, the program probably never writes one.
 				if (loaded.model.mayBeCutOff && this.#loaded?.model.mayBeCutOff === false && !this.#allowsCutOff) {
@@ -206,7 +215,8 @@ export class ModelHost {
 					this.#seen.set(this.file, BLOCKED);
 				}
 			}
-			problem = { text: error instanceof Error ? error.message : String(error), action: 'Try again' };
+			const canHaveMore = error instanceof MemoryError && memoryLimit < LARGEST_MEMORY_LIMIT;
+			problem = { text: error instanceof Error ? error.message : String(error), action: canHaveMore ? ALLOW_MEMORY : 'Try again' };
 		}
 		if (signal.aborted) {
 			return;

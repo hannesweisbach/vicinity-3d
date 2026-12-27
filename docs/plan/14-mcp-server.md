@@ -34,7 +34,7 @@ Agents read and answer annotations and ask about geometry, also without VS Code 
 
 - Only the protocol may go to standard output; logs go to standard error. Load the STEP kernel only through `src/core/occt.ts`, which silences its output.
 - Relative paths start at the project folder of the client.
-- Read models with `ModelLoader`, so that a slow file does not block the server. Nobody can press *Stop* here, so pass `AbortSignal.timeout(…)` as the signal and tell the agent when the time is over. `patienceFor` in `modelHost.ts` is a starting point.
+- Read models with `ModelLoader`, so that a slow file does not block the server. Nobody can press *Stop* here, so pass `AbortSignal.timeout(…)` as the signal and tell the agent when the time is over. `patienceFor` in `modelHost.ts` is a starting point. The setting for the memory is not known here either; a `MemoryError` tells the agent that the file is too large.
 - Write only `*.notes.json` files.
 - Keep answers short; offer filters and limits.
 

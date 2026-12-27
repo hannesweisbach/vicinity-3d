@@ -184,6 +184,10 @@ what, why, and which packages it affects.
   the viewer says so and offers a button. Loading continues until then, and the message goes away
   when the model is ready. Nothing asks for a confirmation, because files are loaded again with every
   change. For this, `messages.ts` has a new message `stop`, and `progress` has an `action`.
+- **The user can allow more memory.** If a model needs more than the setting `vicinity3d.memoryLimit`
+  (2 GB), the message has the button *Allow 4 GB*. It counts for this file until the tab is closed.
+  There is no higher choice, because VS Code cannot use more than 4 GB for the JavaScript data of
+  a process. A workspace cannot change the setting, because it is about the computer.
 - **The page of a hidden tab is not kept** (`retainContextWhenHidden` is off). Each page needs
   memory on the graphics card, and browsers allow only a few at once. Camera and switches are
   saved, and the host still has the model.

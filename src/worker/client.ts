@@ -183,7 +183,10 @@ function keepAlive({ process }: Worker, isKept: boolean): void {
 
 /** V8 says in its last words why it ends the process. More memory does not help if a list or table is too long (“invalid …”). */
 function crashOf(errorOutput: string, memoryLimit: number): ModelError {
-	return /^FATAL ERROR: (?!invalid ).*JavaScript heap out of memory/m.test(errorOutput)
-		? new MemoryError(`This model needs more than ${memoryLimit < 1024 ? `${memoryLimit} MB` : `${memoryLimit / 1024} GB`} of memory.`)
-		: new ModelError('Reading the file ended unexpectedly. It is probably damaged or too large. If it is large, export it with fewer triangles or as binary STL.');
+	const advice = 'export it with fewer triangles or as binary STL.';
+	if (!/^FATAL ERROR: (?!invalid ).*JavaScript heap out of memory/m.test(errorOutput)) {
+		return new ModelError(`Reading the file ended unexpectedly. It is probably damaged or too large. If it is large, ${advice}`);
+	}
+	const limit = memoryLimit < 1024 ? `${memoryLimit} MB` : `${Number((memoryLimit / 1024).toFixed(1))} GB`;
+	return new MemoryError(`This model needs more than ${limit} of memory.${memoryLimit < LARGEST_MEMORY_LIMIT ? '' : ` VS Code cannot use more, so ${advice}`}`);
 }

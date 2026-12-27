@@ -12,6 +12,7 @@ import { ModelError } from '../src/core/parsers/input.ts';
 import type { ModelHostEnvironment } from '../src/extension/modelHost.ts';
 import { patienceFor } from '../src/extension/modelHost.ts';
 import type { HostToWebview } from '../src/shared/messages.ts';
+import { LARGEST_MEMORY_LIMIT, MemoryError } from '../src/worker/client.ts';
 import { startHosts } from './helpers/hosts.ts';
 import { fixture, parseLink } from './helpers/parse.ts';
 
@@ -278,6 +279,26 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		// Too late: nothing is loading any more.
 		host.stopLoading();
 		assert.deepEqual(current().map(({ type }) => type), ['model']);
+	});
+
+	test('is loaded with more memory if the user allows it', async () => {
+		const limits: (number | undefined)[] = [];
+		const failing: Partial<ModelHostEnvironment> = {
+			memoryLimit: () => 1024,
+			load: (_file, { memoryLimit }) => {
+				limits.push(memoryLimit);
+				return Promise.reject(new MemoryError('Too little memory.'));
+			},
+		};
+		const { file, host, next } = await open('memory/a.stl', await fixture('box-ascii.stl'), failing);
+		assert.deepEqual(await next('problem'), { type: 'problem', text: 'Too little memory.', action: 'Allow 4 GB' });
+		// Only the user allows more, not a new version of the file.
+		await writeFile(file, await fixture('bracket-coarse.stl'));
+		await next('problem', ({ action }) => action === 'Allow 4 GB' && limits.length > 1);
+		host.reload();
+		// There is no more to allow.
+		await next('problem', ({ action }) => action === 'Try again');
+		assert.deepEqual([...new Set(limits)], [1024, LARGEST_MEMORY_LIMIT]);
 	});
 
 	test('is shown as soon as it is ready, also if it takes unusually long', async () => {
