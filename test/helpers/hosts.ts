@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 // @ts-expect-error -- plain JavaScript
 import { workerTarget } from '../../esbuild.mjs';
 import type { ModelHostEnvironment } from '../../src/extension/modelHost.ts';
-import { ModelHost } from '../../src/extension/modelHost.ts';
+import { ModelHost, patienceFor } from '../../src/extension/modelHost.ts';
 import { ModelLoader } from '../../src/worker/client.ts';
 
 /** Opens models as the extension does, without VS Code. */
@@ -17,9 +17,21 @@ export async function startHosts() {
 	const environment: ModelHostEnvironment = {
 		load: (file, options) => loader.load(file, options),
 		reloadDelay: () => 100,
+		patience: patienceFor,
 	};
 	return {
 		dir,
+		/** Loads the first version of a file until somebody stops it, and later versions as usual. */
+		slowAtFirst(): ModelHostEnvironment['load'] {
+			let isFirst = true;
+			return (file, options) => {
+				if (!isFirst) {
+					return environment.load(file, options);
+				}
+				isFirst = false;
+				return new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal?.reason)));
+			};
+		},
 		open(file: string, changes: Partial<ModelHostEnvironment> = {}): ModelHost {
 			const host = new ModelHost(file, { ...environment, ...changes });
 			hosts.push(host);

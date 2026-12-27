@@ -43,6 +43,8 @@ The first usable viewer: open a file in VS Code and see it update when it change
   that the format cannot be shown yet.
 - **For 05:** files above 300 MB are only loaded after a click (`LARGE_FILE` in
   `modelHost.ts`). That fits binary STL. STEP probably needs a lower limit; measure it.
+- **For 05:** `patienceFor` in `modelHost.ts` says after what time a file counts as unusually slow.
+  Measure large STEP files and change it if needed. Also check that *Stop* ends the kernel.
 - **The host of a model** is `ModelHost` in `src/extension/modelHost.ts`. It does not know VS
   Code. `loaded` is the last good model with its hash; `subscribe` sends the current state
   and then every change. Several tabs can show the same host.

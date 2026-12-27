@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { loadModel } from '../src/core/loadModel.ts';
 import { ModelError } from '../src/core/parsers/input.ts';
 import type { ModelHostEnvironment } from '../src/extension/modelHost.ts';
+import { patienceFor } from '../src/extension/modelHost.ts';
 import type { HostToWebview } from '../src/shared/messages.ts';
 import { startHosts } from './helpers/hosts.ts';
 import { fixture, parseLink } from './helpers/parse.ts';
@@ -257,6 +258,36 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		await next('problem', ({ text, action }) => !/MB/.test(text) && action === 'Try again');
 		await writeFile(file, await fixture('box-ascii.stl'));
 		await width(40);
+	});
+
+	test('can be stopped if it takes unusually long', async () => {
+		const { file, host, next, width } = await open('slow/a.stl', await fixture('box-ascii.stl'), { patience: () => 200, load: hosts.slowAtFirst() });
+		const slow = await next('progress', ({ action }) => action === 'Stop');
+		assert.match(slow.text, /unusually long/);
+		// A webview that opens now gets the button as well.
+		const current = () => {
+			const messages: HostToWebview[] = [];
+			host.subscribe((message) => messages.push(message))();
+			return messages;
+		};
+		assert.deepEqual(current(), [slow]);
+		host.stopLoading();
+		assert.deepEqual(await next('problem'), { type: 'problem', text: 'Loading was stopped.', action: 'Try again' });
+		await writeFile(file, await fixture('bracket-coarse.stl'));
+		await width(80);
+		// Too late: nothing is loading any more.
+		host.stopLoading();
+		assert.deepEqual(current().map(({ type }) => type), ['model']);
+	});
+
+	test('is shown as soon as it is ready, also if it takes unusually long', async () => {
+		const { next, width } = await open('late-but-good/a.stl', await fixture('box-ascii.stl'), { patience: () => 0 });
+		await next('progress', ({ action }) => action === 'Stop');
+		await width(40);
+	});
+
+	test('has more time if it is large', () => {
+		assert.deepEqual([0, 20e6, 100e6].map(patienceFor), [10_000, 20_000, 60_000]);
 	});
 
 	test('is only looked at while somebody listens', async () => {

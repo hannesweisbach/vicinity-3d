@@ -21,10 +21,15 @@ declare function acquireVsCodeApi(): {
 
 const host = acquireVsCodeApi();
 const app = document.querySelector('#app') as HTMLElement;
-const notices = new Notices(document.querySelector('.notices') as HTMLElement, () => {
-	// The button goes away soon. Without this, the focus would go with it.
+/** A pressed button goes away soon. Without this, the focus would go with it. */
+function request(type: 'reload' | 'stop'): void {
 	app.querySelector('canvas')?.focus();
-	host.postMessage({ type: 'reload' });
+	host.postMessage({ type });
+}
+
+const notices = new Notices(document.querySelector('.notices') as HTMLElement, {
+	onProblem: () => request('reload'),
+	onProgress: () => request('stop'),
 });
 let viewer: Viewer | undefined;
 /** Version of the model in the viewer. Missing until the first one could be drawn. */
@@ -51,7 +56,7 @@ function show(model: ModelDoc): void {
 
 window.addEventListener('message', ({ data: message }: MessageEvent<HostToWebview>) => {
 	if (message.type === 'progress') {
-		notices.showProgress(message.text);
+		notices.showProgress(message.text, message.action);
 	} else if (message.type === 'problem') {
 		notices.showProblem(shown ? `${message.text} You still see the last good version.` : message.text, message.action);
 	} else if (message.type === 'model') {

@@ -12,6 +12,15 @@ const LARGE_FILE = 300e6;
 /** The button for a new version that may be cut off. */
 const SHOW_ANYWAY = 'Show anyway';
 
+/**
+ * In ms: after this time, the user is told that a file of this many bytes takes unusually long,
+ * and can stop it. Nothing stops by itself, so this need not be exact. OBJ is the slowest format
+ * so far, with about 3 MB per second.
+ */
+export function patienceFor(bytes: number): number {
+	return 10_000 + (bytes / 1e6) * 500;
+}
+
 /** In ms: how often to look for changes. */
 const LOOK_INTERVAL = 250;
 
@@ -20,6 +29,8 @@ export interface ModelHostEnvironment {
 	load(file: string, options: LoadOptions): Promise<LoadedModel>;
 	/** In ms. The file is loaded again when nothing has changed for this time. */
 	reloadDelay(): number;
+	/** Like `patienceFor`. */
+	patience(bytes: number): number;
 }
 
 /**
@@ -37,13 +48,14 @@ export class ModelHost {
 
 	#loaded: LoadedModel | undefined;
 	#problem: Extract<HostToWebview, { type: 'problem' }> | undefined;
-	#progress: string | undefined;
+	#progress: Extract<HostToWebview, { type: 'progress' }> | undefined;
 	#allowsLarge = false;
 	/** Until such a version is shown. */
 	#allowsCutOff = false;
 
 	#work = new AbortController();
 	#reloadTimer: NodeJS.Timeout | undefined;
+	#slowTimer: NodeJS.Timeout | undefined;
 	/** The model and the files that belong to it, each with its state when it was last looked at. */
 	#seen = new Map<string, string>();
 	#isLooking = false;
@@ -71,7 +83,7 @@ export class ModelHost {
 			listener(this.#problem);
 		}
 		if (this.#progress) {
-			listener({ type: 'progress', text: this.#progress });
+			listener(this.#progress);
 		}
 		void this.#lookForChanges();
 		return () => this.#listeners.delete(listener);
@@ -84,6 +96,15 @@ export class ModelHost {
 		void this.#load();
 	}
 
+	/** The user does not want to wait any longer. The file is loaded again when it changes. */
+	stopLoading(): void {
+		// It may have finished while the message was on its way.
+		if (this.#progress) {
+			this.#stop();
+			this.#finish({ text: 'Loading was stopped.', action: 'Try again' });
+		}
+	}
+
 	dispose(): void {
 		this.#isDisposed = true;
 		this.#listeners.clear();
@@ -94,14 +115,30 @@ export class ModelHost {
 		this.#listeners.forEach((listener) => listener(message));
 	}
 
-	#setProgress(text: string): void {
-		this.#progress = text;
-		this.#send({ type: 'progress', text });
+	#setProgress(text: string, action?: string): void {
+		// The button stays until the work ends.
+		if (action || !this.#progress?.action) {
+			this.#progress = { type: 'progress', text, ...(action && { action }) };
+			this.#send(this.#progress);
+		}
+	}
+
+	/** Ends the progress and shows the problem, or else the model. */
+	#finish(problem: { text: string; action: string } | undefined): void {
+		clearTimeout(this.#slowTimer);
+		this.#progress = undefined;
+		this.#problem = problem && { type: 'problem', ...problem };
+		if (this.#problem) {
+			this.#send(this.#problem);
+		} else if (this.#loaded) {
+			this.#send(messageOf(this.#loaded));
+		}
 	}
 
 	#stop(): void {
 		this.#work.abort();
 		clearTimeout(this.#reloadTimer);
+		clearTimeout(this.#slowTimer);
 	}
 
 	async #lookForChanges(): Promise<void> {
@@ -114,6 +151,7 @@ export class ModelHost {
 				// Also stops the current work: what it reads may be half of the old and half of the new file.
 				this.#stop();
 				if (this.#progress) {
+					this.#progress = undefined;
 					this.#setProgress('The file is changing');
 				}
 				this.#reloadTimer = setTimeout(() => void this.#load(), this.#environment.reloadDelay());
@@ -137,6 +175,7 @@ export class ModelHost {
 		this.#stop();
 		this.#work = new AbortController();
 		const { signal } = this.#work;
+		this.#progress = undefined;
 		this.#setProgress('Reading the file');
 		// Before reading, so that a change in the meantime is noticed.
 		this.#seen.set(this.file, await stateOf(this.file));
@@ -147,6 +186,9 @@ export class ModelHost {
 			if (size > LARGE_FILE && !this.#allowsLarge) {
 				problem = { text: `This file has ${Math.round(size / 1e6)} MB. Loading it can take a while and needs a lot of memory.`, action: 'Load anyway' };
 			} else {
+				if (!signal.aborted) {
+					this.#slowTimer = setTimeout(() => this.#setProgress('Loading takes unusually long for a file of this size. It may be damaged.', 'Stop'), this.#environment.patience(size));
+				}
 				const loaded = await this.#environment.load(this.file, { signal, onProgress: (text) => this.#setProgress(text) });
 				companionStates = loaded.companionStates;
 				// If the shown version has no proper end either, the program probably never writes one.
@@ -176,13 +218,7 @@ export class ModelHost {
 				this.#seen.set(place, state);
 			}
 		});
-		this.#progress = undefined;
-		this.#problem = problem && { type: 'problem', ...problem };
-		if (this.#problem) {
-			this.#send(this.#problem);
-		} else if (this.#loaded) {
-			this.#send(messageOf(this.#loaded));
-		}
+		this.#finish(problem);
 	}
 }
 

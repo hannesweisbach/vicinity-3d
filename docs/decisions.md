@@ -180,6 +180,10 @@ what, why, and which packages it affects.
   exactly between two of them looks complete.
 - **Files above 300 MB are only loaded after a click.** A click on *Load anyway* or *Reload*
   also counts for later versions of the file, until the tab is closed.
+- **The user can stop a file that takes unusually long.** After 10 s and half a second for each MB,
+  the viewer says so and offers a button. Loading continues until then, and the message goes away
+  when the model is ready. Nothing asks for a confirmation, because files are loaded again with every
+  change. For this, `messages.ts` has a new message `stop`, and `progress` has an `action`.
 - **The page of a hidden tab is not kept** (`retainContextWhenHidden` is off). Each page needs
   memory on the graphics card, and browsers allow only a few at once. Camera and switches are
   saved, and the host still has the model.
