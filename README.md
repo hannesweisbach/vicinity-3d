@@ -20,6 +20,8 @@ describe "the second gusset from the right rear corner".
   its key in the tooltip.
 - When the file changes, the view updates and the camera stays where it is. If your
   program writes files slowly, raise the setting `vicinity3d.reloadDelay`.
+- Reading a model may use 2 GB of memory. If a very large one needs more, you can allow
+  4 GB with one click, or change the setting `vicinity3d.memoryLimit`.
 
 ## Development
 

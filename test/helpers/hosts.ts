@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { workerTarget } from '../../esbuild.mjs';
 import type { ModelHostEnvironment } from '../../src/extension/modelHost.ts';
 import { ModelHost, patienceFor } from '../../src/extension/modelHost.ts';
-import { ModelLoader } from '../../src/worker/client.ts';
+import { MEMORY_LIMIT, ModelLoader } from '../../src/worker/client.ts';
 
 /** Opens models as the extension does, without VS Code. */
 export async function startHosts() {
@@ -18,6 +18,7 @@ export async function startHosts() {
 		load: (file, options) => loader.load(file, options),
 		reloadDelay: () => 100,
 		patience: patienceFor,
+		memoryLimit: () => MEMORY_LIMIT,
 	};
 	return {
 		dir,

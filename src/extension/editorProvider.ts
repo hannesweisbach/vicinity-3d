@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { posix } from 'node:path';
 import * as vscode from 'vscode';
 import type { HostToWebview, WebviewToHost } from '../shared/messages.ts';
-import { ModelLoader } from '../worker/client.ts';
+import { LARGEST_MEMORY_LIMIT, ModelLoader } from '../worker/client.ts';
 import { webviewHtml } from './html.ts';
 import type { ModelHostEnvironment } from './modelHost.ts';
 import { ModelHost, patienceFor } from './modelHost.ts';
@@ -45,10 +45,13 @@ export class ModelEditorProvider implements vscode.CustomReadonlyEditorProvider<
 	}
 
 	openCustomDocument(uri: vscode.Uri): ModelDocument {
+		const settings = () => vscode.workspace.getConfiguration('vicinity3d', uri);
 		return new ModelDocument(uri, {
 			load: (file, options) => this.#loader.load(file, options),
-			reloadDelay: () => vscode.workspace.getConfiguration('vicinity3d', uri).get('reloadDelay', 300),
+			reloadDelay: () => settings().get('reloadDelay', 300),
 			patience: patienceFor,
+			// VS Code warns about a value outside the limits, but still passes it on.
+			memoryLimit: () => Math.round(Math.min(Math.max(settings().get('memoryLimit', 2), 0.5) * 1024, LARGEST_MEMORY_LIMIT)),
 		});
 	}
 

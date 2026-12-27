@@ -92,6 +92,14 @@
 					"maximum": 60000,
 					"scope": "resource",
 					"markdownDescription": "How long a model file must stay unchanged before it is loaded again, in milliseconds. Choose a larger value if your program writes files in several slow steps."
+				},
+				"vicinity3d.memoryLimit": {
+					"type": "number",
+					"default": 2,
+					"minimum": 0.5,
+					"maximum": 4,
+					"scope": "machine",
+					"markdownDescription": "How much memory reading a model may use, in GB. If a model needs more, reading stops with a message, and you can allow 4 GB for this one file. VS Code cannot use more than 4 GB."
 				}
 			}
 		},
