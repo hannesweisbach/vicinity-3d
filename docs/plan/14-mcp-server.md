@@ -14,6 +14,7 @@ Agents read and answer annotations and ask about geometry, also without VS Code 
 - `src/shared/notesFile.ts`
 - `src/core/vicinity.ts`
 - `src/core/parsers/index.ts`
+- `src/worker/client.ts`
 - `docs/architecture.md`
 
 ## Deliverables
@@ -21,6 +22,7 @@ Agents read and answer annotations and ask about geometry, also without VS Code 
 - `src/mcp/server.ts`, stdio, bundled to `dist/mcp.cjs`
 - Tools `list_annotations`, `describe_vicinity`, `list_geometry` (filter by surface, curve, radius, near a point), `measure` (distances), `update_annotation` (reply, ask, mark done)
 - Tool descriptions that explain the vicinity idea and say to edit the source file, not the export
+- When the client closes standard input or sends `SIGTERM` or `SIGINT`, the server ends with `process.exit()`, which also ends the process that reads a file. Without a handler, a signal would end only the server, and that process would stay busy until its file is read. On Windows, a signal from another program ends the server at once, without its handler. Closing standard input must therefore be enough, and tests of the signals do not run there.
 
 ## Acceptance check
 
