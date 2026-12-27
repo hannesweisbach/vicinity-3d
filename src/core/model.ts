@@ -36,7 +36,10 @@ export interface ModelDoc {
 	tree: PartNode[];
 	/** Layers of a drawing. Empty for all other models. */
 	layers: Layer[];
-	/** Other files that were read as well (`.mtl`, `.bin`), relative to the model. A change in them changes the model. */
+	/**
+	 * Other files that belong to the model, such as `.mtl`, as named in it. A change in them changes
+	 * the model. A file that is missing is listed too, because it may appear later.
+	 */
 	companions: string[];
 	/** What was left out or guessed, in words for the user. */
 	warnings: string[];
@@ -250,11 +253,4 @@ export function placePoint(placement: Placement, point: Vec3): Vec3 {
 export function placeDirection(placement: Placement, [x, y, z]: Vec3): Vec3 {
 	const row = (i: number) => (placement[i] ?? 0) * x + (placement[i + 4] ?? 0) * y + (placement[i + 8] ?? 0) * z;
 	return [row(0), row(1), row(2)];
-}
-
-/** The buffers to hand over with `postMessage` from the worker, instead of copying them. */
-export function transferables(model: ModelDoc): ArrayBuffer[] {
-	return model.shapes.flatMap(({ positions, normals, indices, linePositions }) =>
-		[positions, normals, indices, linePositions].flatMap((array) => (array ? [array.buffer as ArrayBuffer] : [])),
-	);
 }
