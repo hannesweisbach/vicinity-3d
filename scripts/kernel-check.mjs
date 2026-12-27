@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { build } from 'esbuild';
+import { isMain } from './is-main.mjs';
 
 const probe = fileURLToPath(new URL('../test/helpers/step-probe.ts', import.meta.url));
 const wasmFile = fileURLToPath(import.meta.resolve('occt-wasm/dist/occt-wasm.wasm'));
@@ -41,7 +42,7 @@ export async function checkKernel(stepFiles, runtime = process.execPath) {
 	}
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
 	const { values, positionals } = parseArgs({ options: { runtime: { type: 'string' } }, allowPositionals: true });
 	const report = await checkKernel(positionals, values.runtime);
 	const { node, electron } = report.versions;
