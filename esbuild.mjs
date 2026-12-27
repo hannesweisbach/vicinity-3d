@@ -15,8 +15,25 @@ const common = {
 	logLevel: 'info',
 };
 
+/**
+ * The process that reads models. An ES module, because the STEP kernel needs one.
+ * Tests build it as well, see `test/worker.test.ts`.
+ *
+ * @type {esbuild.BuildOptions}
+ */
+export const workerTarget = {
+	...common,
+	entryPoints: { worker: 'src/worker/parse.ts' },
+	outdir: 'dist',
+	outExtension: { '.js': '.mjs' },
+	platform: 'node',
+	format: 'esm',
+	target: 'node20',
+};
+
 /** @type {esbuild.BuildOptions[]} */
 const targets = [
+	workerTarget,
 	{
 		...common,
 		entryPoints: { extension: 'src/extension/extension.ts' },

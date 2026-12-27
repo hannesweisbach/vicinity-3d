@@ -73,3 +73,13 @@ export function volumeOf(model: ModelDoc): number {
 		return sum + six / 6;
 	}, 0);
 }
+
+/** A glTF file with one triangle, whose corners are in another file. */
+export const gltfTriangle = (uri: string) => JSON.stringify({
+	asset: { version: '2.0' },
+	nodes: [{ mesh: 0 }],
+	meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+	accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+	bufferViews: [{ buffer: 0, byteLength: 36 }],
+	buffers: [{ uri, byteLength: 36 }],
+});

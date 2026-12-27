@@ -254,10 +254,3 @@ export function placeDirection(placement: Placement, [x, y, z]: Vec3): Vec3 {
 	const row = (i: number) => (placement[i] ?? 0) * x + (placement[i + 4] ?? 0) * y + (placement[i + 8] ?? 0) * z;
 	return [row(0), row(1), row(2)];
 }
-
-/** The buffers to hand over with `postMessage` from the worker, instead of copying them. */
-export function transferables(model: ModelDoc): ArrayBuffer[] {
-	return model.shapes.flatMap(({ positions, normals, indices, linePositions }) =>
-		[positions, normals, indices, linePositions].flatMap((array) => (array ? [array.buffer as ArrayBuffer] : [])),
-	);
-}
