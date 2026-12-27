@@ -142,6 +142,17 @@ test('faces with all corners on a line do no harm', async () => {
 	}
 });
 
+test('a name in an old Asian encoding does not swallow the next line', async () => {
+	// The second byte of some characters is a backslash, here in “表” as Shift-JIS writes it.
+	const bytesOf = (text: string) => Uint8Array.from(text.replaceAll('表', '\x95\\'), (character) => character.charCodeAt(0));
+	const corners = 'v 0 0 0\nv 2 0 0\nv 2 3 0\nv 0 3 0\n';
+	for (const text of [`g 表\n${corners}f 1 2 3 4\n`, ...['o 表', 'g 表', 'usemtl 表', 'mtllib 表'].map((line) => `${corners}${line}\r\nf 1 2 3\r\nf 1 3 4\r\n`)]) {
+		const model = await parse({ 'a.obj': bytesOf(text) });
+		assert.equal(trianglesOf(model), 2, text);
+		assert.ok(Math.abs(areaOf(model) - 6) < 1e-6, text);
+	}
+});
+
 test('a damaged normal is no reason to refuse the file', async () => {
 	for (const damaged of ['nan nan nan', '0 0', 'x 0 1']) {
 		const model = await parse({ 'a.obj': `${SQUARE}vn 1 0 1\nvn ${damaged}\nf 1//1 2//1 3//1\nf 1//2 3//2 4//2\n` });

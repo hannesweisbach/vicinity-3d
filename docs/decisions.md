@@ -84,6 +84,9 @@ what, why, and which packages it affects.
   numbers that are not valid, and that must not be read as 1. In names, the `#` needs a space
   behind it as well, because names such as "Material #25" are common. All names keep their
   spaces, also double ones, because file names can contain them.
+- **In OBJ, a backslash directly behind a character that is not ASCII does not continue the line.**
+  In Shift-JIS, GBK and Big5 it can be a half of a character, for example of “表”, and the next line
+  would be lost. After a space it continues any line, because long lists of `.mtl` files need that.
 - **If two `.mtl` files define the same name, the first one counts,** as the format says. There is
   a warning if they differ.
 - **`Tr` in `.mtl` files only counts without a `d`,** because programs do not agree on its

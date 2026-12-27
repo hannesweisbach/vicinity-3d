@@ -173,13 +173,19 @@ export async function parseObj({ name, bytes, readCompanion }: ParserInput): Pro
 	return model.build({ format: 'obj', units: 'unknown', up: '+Z', tree });
 }
 
+/**
+ * In older Asian encodings such as Shift-JIS, the second byte of some characters is a backslash. The
+ * first byte is never ASCII, whatever it is decoded to.
+ */
+const HALF_CHARACTER = /[^\x00-\x7f]\\$/;
+
 /** A backslash at the end continues a line, but not a comment. */
 function* statementsOf(text: string): Generator<{ line: string; number: number; hasEnd: boolean }> {
 	let unfinished = '';
 	let lastLine = 0;
 	for (const { line, number, hasEnd } of linesOf(text)) {
 		lastLine = number;
-		if (line.endsWith('\\') && !line.includes('#')) {
+		if (line.endsWith('\\') && !line.includes('#') && !HALF_CHARACTER.test(line)) {
 			unfinished += `${line.slice(0, -1)} `;
 			continue;
 		}
