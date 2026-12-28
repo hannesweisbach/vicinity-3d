@@ -85,7 +85,7 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 
 - Annotations are stored next to the model as `<model file>.notes.json`. Agents use that file or the MCP server.
 - Source files (`.scad`, `.sc`, `.mitcad`) are only linked. The user or the agent runs the export.
-- glTF comes after the first release. An unfinished reader is on the branch `gltf-reader`.
+- glTF comes after the first release.
 - Not planned for now: opening source files directly, a "Send to Claude Code" button, Copilot tools, glTF textures and animation, vscode.dev.
 
 ## Needed from the user

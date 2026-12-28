@@ -10,7 +10,7 @@ describe "the second gusset from the right rear corner".
 > **Status:** in early development. The extension opens the files, but does not
 > draw them yet. See [docs/plan](docs/plan/README.md) for the work packages.
 
-**Planned formats:** STEP, STL, OBJ and DXF, and glTF/GLB after the first release.
+**Planned formats:** STEP, STL, OBJ, glTF/GLB, DXF.
 
 ## Development
 

@@ -35,12 +35,12 @@ describe('process for reading models', () => {
 
 	test('reads every mesh format and reports progress', async () => {
 		const steps: string[] = [];
-		for (const [name, triangles] of [['box-ascii.stl', 12], ['box.obj', 12], ['bracket-coarse.stl', 412]] as const) {
+		for (const [name, triangles] of [['box-ascii.stl', 12], ['box.obj', 12], ['box.glb', 12], ['bracket-coarse.stl', 412]] as const) {
 			const { model } = await loader.load(join(FIXTURES, name), { onProgress: (text) => steps.push(text) });
 			assert.deepEqual(modelProblems(model), []);
 			assert.equal(trianglesOf(model), triangles, name);
 		}
-		assert.equal(steps.length, 6);
+		assert.equal(steps.length, 8);
 	});
 
 	test('the version covers the file and its companions', async () => {
@@ -78,7 +78,7 @@ describe('process for reading models', () => {
 
 	test('every cut-off or random file ends with a result or an error', async () => {
 		const jobs: string[] = [];
-		for (const name of ['box-ascii.stl', 'bracket-coarse.stl', 'box.obj']) {
+		for (const name of ['box-ascii.stl', 'bracket-coarse.stl', 'box.obj', 'box.glb']) {
 			const bytes = await fixture(name);
 			for (let part = 1; part < 12; part++) {
 				jobs.push(await write(`cut-${part}-${name}`, bytes.subarray(0, Math.floor((bytes.length * part) / 12))));

@@ -37,7 +37,7 @@ export interface ModelDoc {
 	/** Layers of a drawing. Empty for all other models. */
 	layers: Layer[];
 	/**
-	 * Other files that belong to the model, such as `.mtl`, as named in it. A change in them changes
+	 * Other files that belong to the model, such as `.mtl` or `.bin`, as named in it. A change in them changes
 	 * the model. A file that is missing is listed too, because it may appear later.
 	 */
 	companions: string[];
