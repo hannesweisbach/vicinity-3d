@@ -1,13 +1,11 @@
 /** File formats that the viewer opens. */
-export type ModelFormat = 'step' | 'stl' | 'obj' | 'gltf' | 'dxf';
+export type ModelFormat = 'step' | 'stl' | 'obj' | 'dxf';
 
 const FORMAT_BY_EXTENSION: ReadonlyMap<string, ModelFormat> = new Map([
 	['step', 'step'],
 	['stp', 'step'],
 	['stl', 'stl'],
 	['obj', 'obj'],
-	['gltf', 'gltf'],
-	['glb', 'gltf'],
 	['dxf', 'dxf'],
 ]);
 

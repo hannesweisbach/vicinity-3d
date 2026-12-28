@@ -5,8 +5,7 @@ import { formatOf } from '../shared/formats.ts';
 import type { HostToWebview, WebviewToHost } from '../shared/messages.ts';
 import { webviewHtml } from './html.ts';
 
-/** Both view types share this provider. The second one keeps `.gltf` opening as text by default. */
-export const VIEW_TYPES = ['vicinity3d.viewer', 'vicinity3d.viewerOptional'] as const;
+export const VIEW_TYPE = 'vicinity3d.viewer';
 
 class ModelDocument implements vscode.CustomDocument {
 	readonly uri: vscode.Uri;
