@@ -5,7 +5,7 @@ import { formatOf } from '../src/shared/formats.ts';
 test('recognises formats by extension, ignoring case', () => {
 	assert.equal(formatOf('bracket.step'), 'step');
 	assert.equal(formatOf('/parts/Bracket.STP'), 'step');
-	assert.equal(formatOf('C:\\parts\\a.b.obj'), 'obj');
+	assert.equal(formatOf('C:\\parts\\a.b.glb'), 'gltf');
 });
 
 test('returns undefined for anything else', () => {
