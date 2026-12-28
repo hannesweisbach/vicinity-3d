@@ -98,14 +98,35 @@ what, why, and which packages it affects.
   more than four corners is bent by more than a tenth of its size, there is a warning that it is
   only shown approximately.
 
+## 2026-12-24: glTF (package 22)
+
+- **In glTF files, only damage in the shown scene matters.** Other scenes, lines, points and
+  animations are not drawn, so their data is not read.
+- **`@gltf-transform/core` only decodes the data of the geometry,** after our own checks.
+  Without an error, it cuts missing data short, ignores wrong references, and reads the same
+  vertex again and again if a file gives 0 as the distance between them. Positions are
+  calculated from the file itself, because the library changes matrices that slant or
+  flatten a part.
+- **Draco and meshopt compression are not supported.** The message says so and asks for an
+  export without compression. It would need extra decoders; add them if users ask. What
+  counts is whether a part has data, not whether the file names the compression: some files
+  contain an uncompressed copy, and others do not say that they need a decoder. By the
+  standard, a part without data has all its corners at zero. It is refused, because nobody
+  could see it.
+- **glTF models have a maximum size:** 20 million triangles, 60 million corners and 200,000
+  parts, with every copy counted. A small file can describe any number of copies, and without a
+  limit it would block the worker for minutes. In other formats, the size
+  of the file limits the model. A model just below the limit takes about 13 s and 1 GB. A part that only lists
+  the corners that are not at zero may have at most one million.
+
 ## 2026-12-24: STL parser and reading process (package 04)
 
 - **OBJ and glTF have packages of their own,** [23](plan/23-obj.md) and [22](plan/22-gltf.md). Their
   readers exist, but reviews kept finding files that they showed wrongly. STL and the viewer
   should not wait for that.
 - **glTF comes after the first release.** This changes the list of formats in the plan. The CAD
-  programs this extension is made for export STL or STEP. `ModelFormat` and `package.json` do
-  not name glTF until then, so VS Code treats these files as if the extension were not installed.
+  programs this extension is made for export STL or STEP. `ModelFormat` and `package.json` did
+  not name glTF until package 22.
 - **STL is shown with Z up,** as is usual in CAD. The format does not say which axis is up.
 - **Text files with a wrong coordinate fail, wrong colours and normals do not.** Half of a
   coordinate gives a wrong model. Without colours and normals the geometry is complete, so
