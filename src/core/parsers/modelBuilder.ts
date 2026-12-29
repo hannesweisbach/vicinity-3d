@@ -1,6 +1,7 @@
 import type { Body, Bounds, ModelDoc, PartNode, Placement, Shape, Units, UpAxis, Vec3 } from '../model.ts';
 import { IDENTITY, numberBodies, placePoint } from '../model.ts';
 import type { ModelFormat } from '../../shared/formats.ts';
+import { creasesOf } from '../creases.ts';
 import { ModelError } from './input.ts';
 
 /** Triangles as they are in a file: vertices may be unused, damaged or far from zero. */
@@ -66,6 +67,8 @@ export class ModelBuilder {
 			positions,
 			...(normals && { normals }),
 			indices,
+			// Here and not in the viewer, because it takes seconds in large meshes, and only this process can be stopped.
+			outlines: creasesOf(positions, indices),
 			linePositions: new Float32Array(),
 			faces: [],
 			edges: [],

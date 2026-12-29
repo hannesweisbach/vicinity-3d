@@ -153,9 +153,14 @@ export class ModelScene {
 		return geometry;
 	}
 
-	/** The edges by their colour. */
-	#edgeGeometries({ edges, linePositions }: Shape): Map<string | undefined, LineSegmentsGeometry> {
+	/** The edges by their colour, or the outlines of a mesh. */
+	#edgeGeometries({ edges, positions, linePositions, outlines }: Shape): Map<string | undefined, LineSegmentsGeometry> {
 		const lines = new Map<string | undefined, Float32Array>();
+		if (outlines) {
+			const points = new Float32Array(outlines.length * 3);
+			outlines.forEach((vertex, i) => copyPoint(positions, vertex, points, i));
+			lines.set(undefined, points);
+		}
 		for (const color of new Set(edges.map((edge) => edge.color))) {
 			const sameColor = edges.filter((edge) => edge.color === color);
 			// An edge with n points has n - 1 pieces, and each piece has two ends.
@@ -205,8 +210,8 @@ export class ModelScene {
 	}
 
 	/**
-	 * Lines have no direction that light could fall on, so they get one even colour. Faint, because a mesh
-	 * can have very many. Both sides count when the point under the pointer is searched.
+	 * Lines have no direction that light could fall on, so they get one even colour. Faint, so that the
+	 * outlines stand out. Both sides count when the point under the pointer is searched.
 	 */
 	#wireframe(color = this.#colors.wire): Material {
 		return this.#material(`wireframe ${color}`, () => new MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.25, side: DoubleSide }));

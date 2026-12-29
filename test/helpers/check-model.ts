@@ -47,7 +47,7 @@ function plainDataProblems(value: unknown, path: string): string[] {
 }
 
 function shapeProblems(shape: Shape, layerCount: number): string[] {
-	const { positions, normals, indices, linePositions, faces, edges, corners, texts } = shape;
+	const { positions, normals, indices, linePositions, faces, edges, outlines, corners, texts } = shape;
 	const problems: string[] = [];
 	const check = (valid: boolean, text: string) => {
 		if (!valid) {
@@ -62,6 +62,8 @@ function shapeProblems(shape: Shape, layerCount: number): string[] {
 	check(Number.isInteger(linePositions.length / 3), 'line positions are not in groups of three');
 	check(!normals || normals.length === positions.length, 'there is not one normal for each vertex');
 	check(indices.every((vertex) => vertex < vertexCount), 'a triangle uses a vertex that does not exist');
+	check(!outlines || (outlines.length % 2 === 0 && outlines.every((vertex) => vertex < vertexCount)), 'an outline does not have two vertices that exist');
+	check(!outlines || edges.length === 0, 'the shape has edges and outlines');
 	check(isNearZero(shape), 'the shape is far from zero, move the offset into the placement');
 	if (problems.length > 0) {
 		return problems;

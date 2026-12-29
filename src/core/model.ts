@@ -107,6 +107,11 @@ export interface Shape {
 	faces: Face[];
 	/** Together they cover all points of `linePositions` in order, without gaps. */
 	edges: Edge[];
+	/**
+	 * Two vertices for each line that separates faces of a mesh without `edges`. Only for drawing: they
+	 * have no `ref`. `ModelBuilder` adds them.
+	 */
+	outlines?: Uint32Array;
 	corners: Corner[];
 	texts: Text[];
 }
