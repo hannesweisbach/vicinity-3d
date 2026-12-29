@@ -28,6 +28,12 @@ Find faces and edges in plain triangles, so that a click in an OpenSCAD model gi
 - [ ] A hexagonal hole stays six flat faces.
 - [ ] A mesh of 500,000 triangles is processed in a few seconds in the worker.
 
+## Already there
+
+- `src/core/creases.ts` on the branch `mesh-outlines` joins equal corners and finds neighbours with
+  hash tables, 0.4 s for a million triangles. See package 24, which is not needed after this one: the
+  viewer draws `edges`.
+
 ## Watch out
 
 - OpenSCAD cylinders have 30 facets or fewer by default. Their corners lie on the true circle, the facet centres inside it.

@@ -106,3 +106,55 @@ what, why, and which packages it affects.
   process. `src/worker/packing.ts` copies them.
 - **`companions` also lists missing files** (a change to `model.ts`), because an exporter
   may write them after the model.
+
+## 2026-12-25: Renderer (package 06)
+
+- **An own camera instead of `OrbitControls`** of three.js. It switches between perspective and
+  parallel projection, has exact top and bottom views, zooms towards the surface under the pointer
+  and not through it, and can be tested without a browser.
+- **The point around which the model turns is chosen anew at the start of each turn.** It is the
+  middle of the picture, as deep as the middle of the model. Close to the model, that would bring the
+  camera inside, and in parallel projection a detail would leave the picture after a few degrees. Then
+  it is the visible surface. If a hole is there, it is the box around the model, and if the user looks
+  past the model, its middle. Always using the surface would bring the camera into a cube after four
+  steps of the wheel and half a turn.
+- **A change of the projection** shows the whole model again if all of it was visible. Otherwise the
+  surface in the middle keeps its size. Known limit: if a hole is there, the box around the model
+  counts, and the size can jump.
+- **A drag moves the grabbed spot with the pointer,** also in long parts, where the middle of the model
+  is far behind the surface.
+- **What is too close to the camera to be drawn** depends on the real distance to the model, the grid
+  and the axes. A small fixed distance leaves too few digits for the depth: copper of 0.035 on a
+  board of 100 was partly hidden by the board. So it is at least 1/10,000 of the model size, and less
+  only close to the zoom limit. If a turn brings the camera even closer to a surface, that is cut away.
+- **Front, right and top depend on the up axis.** With Z up, the front looks along +Y, as
+  in CAD. With Y up, the front faces +Z, as glTF defines.
+- **A named view also shows the whole model.** Tools and the MCP interface can rely on it.
+- **Two soft gradients instead of a lamp.** With one lamp near the camera, the slope of a
+  gusset and the base next to it had the same shade (difference 0.7 of 100; 1 is hardly
+  visible). Now brightness changes from top to bottom and tint from left to right, relative
+  to the camera. A test compares the faces of the bracket in six views; the smallest
+  difference is 5.
+- **Edges are on by default and can be switched off** (key E), as in other CAD programs. They
+  are dark on surfaces and bright in a wireframe.
+- **Meshes have no edges yet.** The file does not contain them, and finding them is package 10. A
+  first version drew outlines where triangles meet at an angle. They have become package 24, because
+  a file does not tell whether a very thin triangle is real or a rounding error. Real exports have to
+  show which cases matter. The shades tell the faces apart without them.
+- **The zoom stops in front of the surface** it goes to, at 1/5000 of the model size. This applies
+  to the wheel, the keys and two fingers.
+- **In a wireframe, only what is drawn stops the zoom.** Lines up to 10 pixels from the pointer come
+  first, also those at the back. Between them the triangles of a mesh count, and where nothing is
+  drawn, the zoom goes to the depth in the middle of the picture. Known limit: a mesh has no edges yet,
+  so its lines are only found inside its outline. Beside it, not even one pixel away counts.
+- **Wireframe means the edges of the model.** Parts whose edges are not known show their triangles
+  instead, faint, because there can be very many.
+- **Axes start at zero,** or at the corner of the model if zero is more than two model sizes
+  away. The status line then says where they start. Inside the model they are faint.
+- **Numbers always have a decimal point,** also on a computer with other settings. They
+  match the source files, and "0,1, 0, 0" could not be read.
+- **Keys work without clicking into the viewer first,** except while the user types.
+- **The view cube is made of HTML buttons,** so tooltips and clicks need no extra code. The
+  Tab key skips it, because the toolbar has the same views.
+- **Browser tests run in installed browsers,** not in one that is downloaded. They need
+  version 128 or newer, like the bundle.
