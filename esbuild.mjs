@@ -31,8 +31,23 @@ export const workerTarget = {
 	target: 'node20',
 };
 
+/**
+ * Everything that runs in the webview. The development page uses the same settings.
+ *
+ * @type {esbuild.BuildOptions}
+ */
+export const webviewTarget = {
+	...common,
+	entryPoints: { main: 'webview/main.ts', style: 'webview/style.css' },
+	outdir: 'dist/webview',
+	platform: 'browser',
+	format: 'esm',
+	target: 'chrome128',
+};
+
 /** @type {esbuild.BuildOptions[]} */
 const targets = [
+	webviewTarget,
 	workerTarget,
 	{
 		...common,
@@ -43,14 +58,6 @@ const targets = [
 		format: 'cjs',
 		target: 'node20',
 		external: ['vscode'],
-	},
-	{
-		...common,
-		entryPoints: { main: 'webview/main.ts', style: 'webview/style.css' },
-		outdir: 'dist/webview',
-		platform: 'browser',
-		format: 'esm',
-		target: 'chrome128',
 	},
 ];
 
