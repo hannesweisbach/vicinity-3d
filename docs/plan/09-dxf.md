@@ -31,6 +31,7 @@ Show 2D drawings in the same viewer.
 - `ModelDoc` keeps large coordinates in the placement, not in the points. A placement cannot scale or mirror, so do that to the curves of a block.
 - Colours can come from the entity, its layer or its block.
 - The units come from `$INSUNITS`; report `unknown` if it is missing.
+- `ModelScene` draws edges without a colour for a surface behind them: dark, and hidden without the option *Edges*. In a shape without triangles, they need the colour of the wireframe and must always be visible.
 
 ## Handoff notes
 

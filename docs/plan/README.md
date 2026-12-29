@@ -36,6 +36,7 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 |---|---|---|---|
 | [08: High contrast and colour schemes](08-appearance.md) | 07 | M | Make shapes easy to read, in colours the user chooses. |
 | [09: DXF drawings](09-dxf.md) | 03, 07 | M | Show 2D drawings in the same viewer. |
+| [24: Outlines of meshes](24-mesh-outlines.md) | 07 | S | Draw lines between the faces of a mesh. Not needed if package 10 is done first. |
 
 ## D. Annotations
 
@@ -85,12 +86,13 @@ Sizes are relative (S, M, L). An L package has a split point where its first par
 
 - Annotations are stored next to the model as `<model file>.notes.json`. Agents use that file or the MCP server.
 - Source files (`.scad`, `.sc`, `.mitcad`) are only linked. The user or the agent runs the export.
+- Outlines of meshes wait for real exports. A version with known errors is on the branch `mesh-outlines`.
 - glTF comes after the first release. An unfinished reader is on the branch `gltf-reader`.
 - Not planned for now: opening source files directly, a "Send to Claude Code" button, Copilot tools, glTF textures and animation, vscode.dev.
 
 ## Needed from the user
 
 - **After each package:** review and merge the pull request.
-- **Before 10, if possible:** one or two real exports each from OpenSCAD, SolidCraft and MitCad.
+- **Before 10 or 24, if possible:** one or two real exports each from OpenSCAD, SolidCraft and MitCad.
 - **For 15:** one complete run with a real model.
 - **Before 21:** Microsoft Entra identity for the VS Code Marketplace and a token for Open VSX.
