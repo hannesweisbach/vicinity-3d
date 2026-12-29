@@ -57,7 +57,7 @@ export class ModelBuilder {
 		if (used.indices.length === 0) {
 			return undefined;
 		}
-		const offset = offsetOf(used.positions);
+		const { offset, rounding } = offsetOf(used.positions);
 		const { positions, normals, indices, hasDamage } = withUsableNormals({ ...used, positions: moved(used.positions, offset) });
 		if (hasDamage) {
 			this.warn('Some normals in this file are missing, damaged or contradict their triangles. Those places are shown without smooth shading.');
@@ -68,7 +68,7 @@ export class ModelBuilder {
 			...(normals && { normals }),
 			indices,
 			// Here and not in the viewer, because it takes seconds in large meshes, and only this process can be stopped.
-			outlines: creasesOf(positions, indices),
+			outlines: creasesOf(positions, indices, rounding),
 			linePositions: new Float32Array(),
 			faces: [],
 			edges: [],
@@ -173,11 +173,37 @@ function moved(positions: Float32Array | Float64Array, offset: Vec3): Float32Arr
 	return result;
 }
 
-function offsetOf(positions: Float32Array | Float64Array): Vec3 {
+/** `rounding` is for `creasesOf`. */
+function offsetOf(positions: Float32Array | Float64Array): { offset: Vec3; rounding: number } {
 	const { min, max } = extentOf(positions);
 	const size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
 	const farthest = Math.max(...min.map(Math.abs), ...max.map(Math.abs));
-	return farthest > size * MAX_OFFSET ? [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] : [0, 0, 0];
+	return farthest > size * MAX_OFFSET
+		? { offset: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], rounding: roundingOf(positions, farthest) }
+		: { offset: [0, 0, 0], rounding: 0 };
+}
+
+/**
+ * How thin a triangle can be only because the coordinates of the file are rounded: four times the
+ * largest error of a coordinate. Text files have six digits or more, binary files 24 bits. Whole
+ * numbers and those that all have fewer digits are not rounded, but were chosen by somebody.
+ */
+function roundingOf(positions: Float32Array | Float64Array, farthest: number): number {
+	const isSingle = positions instanceof Float32Array;
+	let digits = 1;
+	let isWhole = true;
+	// About 3000 of them are enough. The step takes all three axes in turn.
+	const step = Math.floor(positions.length / 9000) * 3 + 1;
+	for (let i = 0; i < positions.length; i += step) {
+		const value = positions[i] as number;
+		const rounded = () => Number(value.toPrecision(digits));
+		while (digits < 17 && (isSingle ? Math.fround(rounded()) : rounded()) !== value) {
+			digits++;
+		}
+		isWhole &&= Number.isInteger(value);
+	}
+	const isRounded = digits >= 6 && !isWhole;
+	return Math.max(isRounded ? 2 * 10 ** (Math.floor(Math.log10(farthest)) + 1 - digits) : 0, isSingle ? 2 ** (Math.floor(Math.log2(farthest)) - 22) : 0);
 }
 
 function extentOf(positions: ArrayLike<number>, placement: Placement = IDENTITY): Bounds {
