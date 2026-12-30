@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { LoadedModel } from '../core/loadModel.ts';
-import { companionPath } from '../core/loadModel.ts';
+import { companionPath, stateOf } from '../core/loadModel.ts';
 import { ModelError } from '../core/parsers/input.ts';
 import type { HostToWebview } from '../shared/messages.ts';
 import type { LoadOptions } from '../worker/client.ts';
@@ -60,7 +60,7 @@ export class ModelHost {
 	subscribe(listener: (message: HostToWebview) => void): () => void {
 		this.#listeners.add(listener);
 		if (this.#loaded) {
-			listener({ type: 'model', ...this.#loaded });
+			listener(messageOf(this.#loaded));
 		}
 		if (this.#problem) {
 			listener(this.#problem);
@@ -130,7 +130,7 @@ export class ModelHost {
 		this.#setProgress('Reading the file');
 		// Before reading, so that a change in the meantime is noticed.
 		this.#seen.set(this.file, await stateOf(this.file));
-		let companions: string[] = [];
+		let companionStates = new Map<string, string>();
 		let problem: { text: string; action: string } | undefined;
 		try {
 			const size = await stat(this.file).then((stats) => stats.size, () => 0);
@@ -138,33 +138,37 @@ export class ModelHost {
 				problem = { text: `This file has ${Math.round(size / 1e6)} MB. Loading it can take a while and needs a lot of memory.`, action: 'Load anyway' };
 			} else {
 				const loaded = await this.#environment.load(this.file, { signal, onProgress: (text) => this.#setProgress(text) });
-				companions = loaded.model.companions;
+				companionStates = loaded.companionStates;
 				if (!signal.aborted) {
 					this.#loaded = loaded;
 				}
 			}
 		} catch (error) {
-			companions = error instanceof ModelError ? error.companions : [];
+			if (error instanceof ModelError) {
+				companionStates = error.companionStates;
+			}
 			problem = { text: error instanceof Error ? error.message : String(error), action: 'Try again' };
 		}
-		const places = companions.map((path) => companionPath(this.file, path)).filter((path) => path !== undefined);
-		const states = await Promise.all(places.map(async (file) => [file, await stateOf(file)] as const));
 		if (signal.aborted) {
 			return;
 		}
-		this.#seen = new Map([[this.file, this.#seen.get(this.file) ?? ''], ...states]);
+		this.#seen = new Map([[this.file, this.#seen.get(this.file) ?? '']]);
+		companionStates.forEach((state, path) => {
+			const place = companionPath(this.file, path);
+			if (place !== undefined) {
+				this.#seen.set(place, state);
+			}
+		});
 		this.#progress = undefined;
 		this.#problem = problem && { type: 'problem', ...problem };
 		if (this.#problem) {
 			this.#send(this.#problem);
 		} else if (this.#loaded) {
-			this.#send({ type: 'model', ...this.#loaded });
+			this.#send(messageOf(this.#loaded));
 		}
 	}
 }
 
-/** Changes when the file changes, appears or disappears. */
-function stateOf(file: string): Promise<string> {
-	// Programs can set the date of the content (`mtime`), as `cp -p` does, but not the date of the last change (`ctime`).
-	return stat(file).then(({ mtimeMs, ctimeMs, size, ino }) => `${mtimeMs} ${ctimeMs} ${size} ${ino}`, () => 'gone');
+function messageOf({ model, sha256 }: LoadedModel): HostToWebview {
+	return { type: 'model', model, sha256 };
 }

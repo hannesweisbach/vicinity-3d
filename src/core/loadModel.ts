@@ -10,6 +10,8 @@ export interface LoadedModel {
 	model: ModelDoc;
 	/** Version of the model: hash of the file, followed by its companion files in the order of `ModelDoc.companions`. */
 	sha256: string;
+	/** The `stateOf` each companion file, by its name in the model, from just before it was read. */
+	companionStates: Map<string, string>;
 }
 
 /**
@@ -26,8 +28,10 @@ export async function loadModel(file: string, report: (text: string) => void = (
 	report('Reading the file');
 	const bytes = await readModelFile(file);
 	const companions = new Map<string, Uint8Array | undefined>();
+	const companionStates = new Map<string, string>();
 	const readCompanion = async (path: string) => {
 		const place = companionPath(file, path);
+		companionStates.set(path, place === undefined ? 'gone' : await stateOf(place));
 		const content = place === undefined ? undefined : await readRegularFile(place).catch(() => undefined);
 		companions.set(path, content);
 		return content;
@@ -37,10 +41,10 @@ export async function loadModel(file: string, report: (text: string) => void = (
 		const model = await parse(format, { name: basename(file), bytes, readCompanion });
 		const hash = createHash('sha256').update(bytes);
 		model.companions.forEach((path) => hash.update(companions.get(path) ?? ''));
-		return { model, sha256: hash.digest('hex') };
+		return { model, sha256: hash.digest('hex'), companionStates };
 	} catch (error) {
 		if (error instanceof ModelError) {
-			error.companions = [...companions.keys()];
+			error.companionStates = companionStates;
 		}
 		throw error;
 	}
@@ -54,6 +58,12 @@ export async function loadModel(file: string, report: (text: string) => void = (
 export function companionPath(file: string, path: string): string | undefined {
 	const isRelative = path !== '' && !/^([/\\]|[a-z][a-z0-9+.-]*:)/i.test(path);
 	return isRelative ? resolve(dirname(file), path.replaceAll('\\', '/')) : undefined;
+}
+
+/** Changes when the file changes, appears or disappears. */
+export function stateOf(file: string): Promise<string> {
+	// Programs can set the date of the content (`mtime`), as `cp -p` does. On most systems, they cannot set the date of the last change (`ctime`).
+	return stat(file).then(({ mtimeMs, ctimeMs, size, ino }) => `${mtimeMs} ${ctimeMs} ${size} ${ino}`, () => 'gone');
 }
 
 /** Pipes and devices could keep the reader waiting forever. */

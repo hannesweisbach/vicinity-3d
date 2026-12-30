@@ -75,11 +75,11 @@ describe('process for reading models', () => {
 		const isComplete = (error: unknown) => {
 			assert.ok(error instanceof ModelError);
 			assert.equal(error.message, 'The file gone.stl cannot be read.');
-			assert.deepEqual(error.companions, ['gone.stl']);
+			assert.deepEqual(error.companionStates, new Map([['gone.stl', 'gone']]));
 			return true;
 		};
 		await assert.rejects(loadModel(await write('missing.stl', 'gone.stl'), undefined, parseLink), isComplete);
-		const script = await write('missing.mjs', "process.on('message', () => process.send({ type: 'failed', text: 'The file gone.stl cannot be read.', companions: ['gone.stl'] }));");
+		const script = await write('missing.mjs', "process.on('message', () => process.send({ type: 'failed', text: 'The file gone.stl cannot be read.', companionStates: new Map([['gone.stl', 'gone']]) }));");
 		const failing = new ModelLoader(script);
 		t.after(() => failing.dispose());
 		await assert.rejects(failing.load(''), isComplete);
@@ -148,7 +148,7 @@ describe('process for reading models', () => {
 	});
 
 	test('a process without work is used again, and ends after a while', async (t) => {
-		const script = await write('idle.mjs', "process.on('message', () => process.send({ type: 'failed', text: String(process.pid), companions: [] }));");
+		const script = await write('idle.mjs', "process.on('message', () => process.send({ type: 'failed', text: String(process.pid), companionStates: new Map() }));");
 		const idling = new ModelLoader(script, 500);
 		t.after(() => idling.dispose());
 		const work = () => idling.load('').then(() => 0, (error) => Number(error.message));
