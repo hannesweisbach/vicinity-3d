@@ -141,6 +141,22 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		await width(80);
 	});
 
+	test('is loaded again when a file that belongs to it changes during the first loading', async () => {
+		let part = '';
+		const load: ModelHostEnvironment['load'] = async (path, { onProgress }) => {
+			const loaded = await loadModel(path, onProgress, parseLink);
+			if (loaded.model.bounds.max[0] - loaded.model.bounds.min[0] < 50) {
+				await copyFile(fixturePath('bracket-coarse.stl'), part);
+			}
+			return loaded;
+		};
+		part = join(hosts.dir, 'early', 'box.stl');
+		await mkdir(dirname(part));
+		await copyFile(fixturePath('box-ascii.stl'), part);
+		const { width } = await open('early/a.stl', 'box.stl', { load });
+		await width(80);
+	});
+
 	test('is followed through a link', { skip: process.platform === 'win32' && 'links need special rights on Windows' }, async () => {
 		const target = join(hosts.dir, 'links', 'build', 'a.stl');
 		await mkdir(dirname(target), { recursive: true });

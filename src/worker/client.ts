@@ -93,7 +93,7 @@ export class ModelLoader {
 					onProgress?.(message.text);
 				} else if (message.type === 'failed') {
 					finish(true);
-					reject(Object.assign(new ModelError(message.text), { companions: message.companions }));
+					reject(Object.assign(new ModelError(message.text), { companionStates: message.companionStates }));
 				} else {
 					try {
 						const loaded = unpack(message.packed);
