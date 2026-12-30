@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { LoadedModel } from '../core/loadModel.ts';
-import { companionPath, stateOf } from '../core/loadModel.ts';
+import { BLOCKED, companionPath, isBlocked, stateOf } from '../core/loadModel.ts';
 import { ModelError } from '../core/parsers/input.ts';
 import type { HostToWebview } from '../shared/messages.ts';
 import type { LoadOptions } from '../worker/client.ts';
@@ -120,7 +120,8 @@ export class ModelHost {
 	/** Whether a file has changed since the last look. */
 	async #look(): Promise<boolean> {
 		const seen = this.#seen;
-		const states = await Promise.all([...seen.keys()].map(async (file) => [file, await stateOf(file)] as const));
+		const states = await Promise.all([...seen].map(async ([file, state]) =>
+			[file, state === BLOCKED && await isBlocked(file) ? BLOCKED : await stateOf(file)] as const));
 		const hasChanged = states.some(([file, state]) => seen.get(file) !== state);
 		states.forEach(([file, state]) => seen.set(file, state));
 		return hasChanged;
@@ -152,6 +153,9 @@ export class ModelHost {
 		} catch (error) {
 			if (error instanceof ModelError) {
 				companionStates = error.companionStates;
+				if (error.isTemporary) {
+					this.#seen.set(this.file, BLOCKED);
+				}
 			}
 			problem = { text: error instanceof Error ? error.message : String(error), action: 'Try again' };
 		}

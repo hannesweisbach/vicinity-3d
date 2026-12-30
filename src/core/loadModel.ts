@@ -1,10 +1,18 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import { formatOf } from '../shared/formats.ts';
 import type { ModelDoc } from './model.ts';
 import { parseModel } from './parsers/index.ts';
 import { ModelError } from './parsers/input.ts';
+
+/** Errors that go away although the file does not change: another program has locked it, or a network drive does not answer. */
+const TEMPORARY_ERRORS = ['EBUSY', 'EIO', 'ETIMEDOUT'];
+
+/** Takes the place of a `stateOf` if a file could not be read because of a temporary error. */
+export const BLOCKED = 'blocked';
 
 export interface LoadedModel {
 	model: ModelDoc;
@@ -32,7 +40,12 @@ export async function loadModel(file: string, report: (text: string) => void = (
 	const readCompanion = async (path: string) => {
 		const place = companionPath(file, path);
 		companionStates.set(path, place === undefined ? 'gone' : await stateOf(place));
-		const content = place === undefined ? undefined : await readRegularFile(place).catch(() => undefined);
+		const content = place === undefined ? undefined : await readRegularFile(place).catch((error) => {
+			if (isTemporary(error)) {
+				companionStates.set(path, BLOCKED);
+			}
+			return undefined;
+		});
 		companions.set(path, content);
 		return content;
 	};
@@ -66,6 +79,15 @@ export function stateOf(file: string): Promise<string> {
 	return stat(file).then(({ mtimeMs, ctimeMs, size, ino }) => `${mtimeMs} ${ctimeMs} ${size} ${ino}`, () => 'gone');
 }
 
+/** Whether a file with the state `BLOCKED` still cannot be read. Reads one byte, because some of these files can be opened. */
+export function isBlocked(file: string): Promise<boolean> {
+	return buffer(createReadStream(file, { end: 0 })).then(() => false, isTemporary);
+}
+
+function isTemporary(error: NodeJS.ErrnoException): boolean {
+	return TEMPORARY_ERRORS.includes(error.code ?? '');
+}
+
 /** Pipes and devices could keep the reader waiting forever. */
 async function readRegularFile(file: string): Promise<Uint8Array> {
 	if (!(await stat(file)).isFile()) {
@@ -89,6 +111,8 @@ async function readModelFile(file: string): Promise<Uint8Array> {
 			EBUSY: 'Another program is using this file.',
 			ERR_FS_FILE_TOO_LARGE: 'The file is larger than 2 GB, which is too large to read.',
 		};
-		throw new ModelError(known[code ?? ''] ?? `The file cannot be read (${message}).`, { cause: error });
+		const reason = new ModelError(known[code ?? ''] ?? `The file cannot be read (${message}).`, { cause: error });
+		reason.isTemporary = isTemporary(error as NodeJS.ErrnoException);
+		throw reason;
 	}
 }
