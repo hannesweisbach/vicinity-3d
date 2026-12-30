@@ -1,5 +1,6 @@
 // With real files and folders. A test waits for messages, never for a fixed time.
 import assert from 'node:assert/strict';
+import { utimesSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -81,6 +82,21 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		await width(80);
 		host.subscribe(({ type }) => types.push(type))();
 		assert.deepEqual(types.slice(2), ['model']);
+	});
+
+	test('is loaded again when only the content is different, not the size or the date', async () => {
+		const text = new TextDecoder().decode(await fixture('box-ascii.stl'));
+		const file = join(hosts.dir, 'same-date', 'a.stl');
+		const save = (content: string) => {
+			writeFileSync(file, content);
+			utimesSync(file, 1_700_000_000, 1_700_000_000);
+		};
+		await mkdir(dirname(file));
+		save(text);
+		const { width } = await open('same-date/a.stl');
+		await width(40);
+		save(text.replaceAll('4.000000000000e+01', '5.000000000000e+01'));
+		await width(50);
 	});
 
 	test('is found again after it was deleted, replaced or its folder was created anew', async () => {

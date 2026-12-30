@@ -164,7 +164,7 @@ what, why, and which packages it affects.
 - **No file watcher.** The plan was to watch the folder. In a test, a watcher reported nothing
   after its folder was deleted and created again, which is what many build scripts do.
   Watchers also miss changes on network drives, in WSL and in containers, and in the target
-  of a link. Instead, the host compares date and size of the model and its companions four
+  of a link. Instead, the host compares dates and size of the model and its companions four
   times a second, but only while a tab shows the model.
 - **A change stops the current loading at once.** It may have read half of the old and half
   of the new file. Some formats, such as OBJ, do not show that they are cut off.
