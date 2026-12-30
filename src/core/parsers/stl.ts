@@ -135,7 +135,7 @@ function readText(text: string, model: ModelBuilder): Solid[] {
 		model.warn(`${unknown.count} lines of the file were not understood and were ignored. The first one is line ${unknown.first}.`);
 	}
 	if (isSolidOpen) {
-		model.warn('The file does not end with “endsolid”. It may be cut off, and parts can be missing.');
+		model.warnCutOff('The file does not end with “endsolid”. It may be cut off, and parts can be missing.');
 	}
 	return solids.map(({ name, positions }) => ({ name, positions: Float64Array.from(positions) }));
 }

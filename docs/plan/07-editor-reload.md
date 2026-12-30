@@ -46,6 +46,9 @@ The first usable viewer: open a file in VS Code and see it update when it change
 - **The host of a model** is `ModelHost` in `src/extension/modelHost.ts`. It does not know VS
   Code. `loaded` is the last good model with its hash; `subscribe` sends the current state
   and then every change. Several tabs can show the same host.
+- **For parsers (23 and others):** if a file has no proper end but can be shown, call
+  `warnCutOff` of the `ModelBuilder` instead of `warn`. Then a half-written file does not
+  replace a complete model.
 - **For 12, 13 and 17:** the message `model` also arrives if the content is the same as
   before, for example after *Reload*. Compare `sha256`.
 - **For 12:** the state that survives hiding and a restart is `SavedState` in

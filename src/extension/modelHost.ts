@@ -9,6 +9,9 @@ import type { LoadOptions } from '../worker/client.ts';
 /** In bytes. Larger files are only loaded if the user agrees. */
 const LARGE_FILE = 300e6;
 
+/** The button for a new version that may be cut off. */
+const SHOW_ANYWAY = 'Show anyway';
+
 /** In ms: how often to look for changes. */
 const LOOK_INTERVAL = 250;
 
@@ -72,10 +75,10 @@ export class ModelHost {
 		return () => this.#listeners.delete(listener);
 	}
 
-	/** The user wants to load the file now, even if it is very large. */
+	/** The user wants to load the file now, even if it is very large or has just turned out to have no proper end. */
 	reload(): void {
 		this.#allowsLarge = true;
-		void this.#load();
+		void this.#load(this.#problem?.action === SHOW_ANYWAY);
 	}
 
 	dispose(): void {
@@ -123,7 +126,7 @@ export class ModelHost {
 		return hasChanged;
 	}
 
-	async #load(): Promise<void> {
+	async #load(showsCutOff = false): Promise<void> {
 		this.#stop();
 		this.#work = new AbortController();
 		const { signal } = this.#work;
@@ -139,7 +142,10 @@ export class ModelHost {
 			} else {
 				const loaded = await this.#environment.load(this.file, { signal, onProgress: (text) => this.#setProgress(text) });
 				companionStates = loaded.companionStates;
-				if (!signal.aborted) {
+				// If the shown version has no proper end either, the program probably never writes one.
+				if (loaded.model.mayBeCutOff && this.#loaded?.model.mayBeCutOff === false && !showsCutOff) {
+					problem = { text: 'The new version of the file may be cut off.', action: SHOW_ANYWAY };
+				} else if (!signal.aborted) {
 					this.#loaded = loaded;
 				}
 			}

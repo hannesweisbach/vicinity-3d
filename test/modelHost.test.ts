@@ -84,6 +84,27 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		assert.deepEqual(types.slice(2), ['model']);
 	});
 
+	test('keeps a complete model when the new version may be cut off, unless the user wants to see it', async () => {
+		const complete = new TextDecoder().decode(await fixture('box-ascii.stl'));
+		const facets = complete.split(/(?<=endfacet\r?\n)/);
+		const cutOff = facets.slice(0, 5).join('');
+		const { file, host, next, width } = await open('between-facets/a.stl', complete);
+		const { sha256 } = await width(40);
+		await writeFile(file, cutOff);
+		assert.equal((await next('problem')).action, 'Show anyway');
+		assert.equal(host.loaded?.sha256, sha256);
+		await writeFile(file, complete);
+		assert.equal((await next('model')).sha256, sha256);
+
+		await writeFile(file, cutOff);
+		await next('problem');
+		host.reload();
+		assert.equal((await next('model')).model.shapes[0]?.indices.length, 5 * 3);
+		// Some programs never write the last line. Their next version needs no click.
+		await writeFile(file, facets.slice(0, 7).join(''));
+		assert.equal((await next('model')).model.shapes[0]?.indices.length, 7 * 3);
+	});
+
 	test('is loaded again when only the content is different, not the size or the date', async () => {
 		const text = new TextDecoder().decode(await fixture('box-ascii.stl'));
 		const file = join(hosts.dir, 'same-date', 'a.stl');

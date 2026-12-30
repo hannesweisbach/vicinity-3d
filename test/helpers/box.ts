@@ -106,5 +106,6 @@ export function boxModel(placements: Placement[] = [IDENTITY]): ModelDoc {
 		layers: [],
 		companions: [],
 		warnings: [],
+		mayBeCutOff: false,
 	};
 }
