@@ -165,5 +165,6 @@ export class ModelHost {
 
 /** Changes when the file changes, appears or disappears. */
 function stateOf(file: string): Promise<string> {
-	return stat(file).then(({ mtimeMs, size, ino }) => `${mtimeMs} ${size} ${ino}`, () => 'gone');
+	// Programs can set the date of the content (`mtime`), as `cp -p` does, but not the date of the last change (`ctime`).
+	return stat(file).then(({ mtimeMs, ctimeMs, size, ino }) => `${mtimeMs} ${ctimeMs} ${size} ${ino}`, () => 'gone');
 }
