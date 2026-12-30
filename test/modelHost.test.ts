@@ -1,11 +1,14 @@
 // With real files and folders. A test waits for messages, never for a fixed time.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { utimesSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadModel } from '../src/core/loadModel.ts';
+import { ModelError } from '../src/core/parsers/input.ts';
 import type { ModelHostEnvironment } from '../src/extension/modelHost.ts';
 import type { HostToWebview } from '../src/shared/messages.ts';
 import { startHosts } from './helpers/hosts.ts';
@@ -176,6 +179,32 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		await copyFile(fixturePath('box-ascii.stl'), part);
 		const { width } = await open('early/a.stl', 'box.stl', { load });
 		await width(80);
+	});
+
+	test('is loaded again without a change if it could not be read for a moment', async () => {
+		let attempts = 0;
+		const load: ModelHostEnvironment['load'] = async (path, { onProgress }) => {
+			if (attempts++ === 0) {
+				throw Object.assign(new ModelError('Another program is using this file.'), { isTemporary: true });
+			}
+			return loadModel(path, onProgress);
+		};
+		const { next, width } = await open('busy/a.stl', await fixture('box-ascii.stl'), { load });
+		await next('problem');
+		await width(40);
+	});
+
+	test('is loaded again when another program unlocks it', { skip: process.platform !== 'win32' && 'only Windows locks files for reading' }, async (t) => {
+		const { file, host, next, width } = await open('locked/a.stl', await fixture('box-ascii.stl'));
+		await width(40);
+		const script = "$f = [IO.File]::Open($env:LOCKED, 'Open', 'Read', 'None'); [Console]::Out.WriteLine('locked'); [void][Console]::In.ReadLine(); $f.Close()";
+		const other = spawn('powershell', ['-NoProfile', '-Command', script], { env: { ...process.env, LOCKED: file }, stdio: ['pipe', 'pipe', 'inherit'] });
+		t.after(() => other.kill());
+		await once(other.stdout, 'data');
+		host.reload();
+		assert.match((await next('problem')).text, /Another program is using this file/);
+		other.stdin.end('\n');
+		await width(40);
 	});
 
 	test('is followed through a link', { skip: process.platform === 'win32' && 'links need special rights on Windows' }, async () => {
