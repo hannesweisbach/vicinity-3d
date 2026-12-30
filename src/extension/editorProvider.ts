@@ -38,13 +38,10 @@ export class ModelEditorProvider implements vscode.CustomReadonlyEditorProvider<
 		this.#loader.dispose();
 	}
 
-	/** Loads the model in the active editor again. */
-	reload(): void {
-		for (const [panel, { host }] of this.#panels) {
-			if (panel.active) {
-				host?.reload();
-			}
-		}
+	/** Loads a model again. The button in a tab bar names it, because that tab need not be the active one. */
+	reload(wanted?: vscode.Uri): void {
+		const found = [...this.#panels].find(([panel, { uri }]) => (wanted ? uri.toString() === wanted.toString() : panel.active));
+		found?.[1].host?.reload();
 	}
 
 	openCustomDocument(uri: vscode.Uri): ModelDocument {
