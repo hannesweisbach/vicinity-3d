@@ -120,7 +120,9 @@ test('a text file without its last line is shown with a warning', async () => {
 		const model = await parse({ 'a.stl': text.slice(0, text.lastIndexOf('endsolid')) + end });
 		assert.equal(trianglesOf(model), 12);
 		assert.equal(model.warnings.at(-1), warning, end);
+		assert.ok(model.mayBeCutOff);
 	}
+	assert.equal((await parse({ 'a.stl': text })).mayBeCutOff, false);
 	assert.deepEqual((await parse({ 'a.stl': `solid a\n${ONE}endsolid a\nsolid b\n${ONE}` })).warnings, [warning]);
 	await assertFails({ 'a.stl': 'solid a\n' }, /no triangles/);
 });

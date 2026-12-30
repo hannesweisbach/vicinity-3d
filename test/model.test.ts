@@ -48,6 +48,7 @@ function drawing(offset: number, placement: Placement): ModelDoc {
 		layers: [{ name: '0', visible: true, color: '#ff0000' }],
 		companions: [],
 		warnings: [],
+		mayBeCutOff: false,
 	};
 }
 

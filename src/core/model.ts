@@ -43,6 +43,8 @@ export interface ModelDoc {
 	companions: string[];
 	/** What was left out or guessed, in words for the user. */
 	warnings: string[];
+	/** The file has no proper end. It may be only half written, or the program never writes one. A warning says so too. */
+	mayBeCutOff: boolean;
 }
 
 export interface PartNode {

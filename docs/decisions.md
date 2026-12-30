@@ -168,6 +168,12 @@ what, why, and which packages it affects.
   times a second, but only while a tab shows the model.
 - **A change stops the current loading at once.** It may have read half of the old and half
   of the new file. Some formats, such as OBJ, do not show that they are cut off.
+- **A model says whether its file may be cut off:** the new field `mayBeCutOff` in `ModelDoc`.
+  A text STL without the last `endsolid` can be half written, or its program never writes that
+  line. The first version is shown with a warning, as decided for package 04. If a complete
+  version is already visible, it stays, and a banner offers *Show anyway*. After that click, later
+  versions without a proper end appear at once. Known limit: a file with several solids that ends
+  exactly between two of them looks complete.
 - **Files above 300 MB are only loaded after a click.** A click on *Load anyway* or *Reload*
   also counts for later versions of the file, until the tab is closed.
 - **The page of a hidden tab is not kept** (`retainContextWhenHidden` is off). Each page needs

@@ -36,10 +36,17 @@ export class ModelBuilder {
 	readonly #offsets: Vec3[] = [];
 	readonly #bodies: Omit<Body, 'first'>[] = [];
 	#damagedTriangles = 0;
+	#mayBeCutOff = false;
 
 	/** Repeated warnings appear once. */
 	warn(text: string): void {
 		this.#warnings.add(text);
+	}
+
+	/** The model is complete as far as one can see, but the file has no proper end. */
+	warnCutOff(text: string): void {
+		this.warn(text);
+		this.#mayBeCutOff = true;
 	}
 
 	/** Returns the number of the new shape, or undefined if the mesh has no usable triangle. */
@@ -101,6 +108,7 @@ export class ModelBuilder {
 			layers: [],
 			companions: [...this.companions],
 			warnings: [...this.#warnings],
+			mayBeCutOff: this.#mayBeCutOff,
 		};
 	}
 }
