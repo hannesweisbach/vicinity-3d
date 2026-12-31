@@ -1,4 +1,4 @@
-// With real files and folders. A test waits for messages, never for a fixed time.
+// With real files and folders. A test waits for messages. It only waits for a fixed time to see that nothing happens.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

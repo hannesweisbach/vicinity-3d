@@ -47,7 +47,9 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 		for (const { path, text } of bundle.outputFiles ?? []) {
 			assets.set(path.replace(/^.*[/\\]/, '/'), path.endsWith('.css') ? theme + text : text);
 		}
-		[browser, hosts] = await Promise.all([startBrowser(), startHosts()]);
+		// One after the other, so that the first is stopped if the second fails to start.
+		hosts = await startHosts();
+		browser = await startBrowser();
 	});
 	after(async () => {
 		await browser?.close();
