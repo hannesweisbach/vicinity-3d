@@ -78,9 +78,7 @@ export class Viewer {
 		// In pixels of the screen, which also change when the window moves to another screen.
 		new ResizeObserver(() => this.#resize()).observe(this.#canvas, { box: 'device-pixel-content-box' });
 		// The graphics card can lose its memory, for example when the computer sleeps.
-		this.#canvas.addEventListener('webglcontextlost', () => {
-			this.#status.textContent = 'The graphics card has stopped. The picture comes back when it is available again.';
-		});
+		this.#canvas.addEventListener('webglcontextlost', () => this.#changed());
 		this.#canvas.addEventListener('webglcontextrestored', () => this.#changed());
 		this.#resize();
 	}
@@ -269,7 +267,11 @@ export class Viewer {
 	#changed(): void {
 		this.#anchor = undefined;
 		this.#toolbar.update();
-		this.#status.textContent = this.#model ? this.#describe(this.#model) : '';
+		if (this.#renderer.getContext().isContextLost()) {
+			this.#status.textContent = 'The graphics card has stopped. The picture comes back when it is available again.';
+		} else {
+			this.#status.textContent = this.#model ? this.#describe(this.#model) : '';
+		}
 		this.requestRender();
 	}
 

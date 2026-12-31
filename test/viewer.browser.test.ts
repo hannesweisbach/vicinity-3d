@@ -654,9 +654,13 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 			loss.loseContext();
 		}`);
 		await page.waitForTimeout(200);
+		const status = page.locator('.viewer-status');
+		await page.keyboard.press('g');
+		assert.match(await status.innerText(), /^The graphics card has stopped/);
 		await page.evaluate('window.count = 0; loss.restoreContext()');
 		// Without any action of the user.
 		await page.waitForFunction('count > 0');
+		assert.match(await status.innerText(), /^Size/);
 		assert.equal(await sideInFront(page), 'front');
 	});
 
