@@ -128,6 +128,9 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 		const banner = tab.page.getByRole('alert');
 		await banner.waitFor();
 		assert.match(await banner.innerText(), /You still see the last good version\./);
+		// The button goes away soon, and the focus must not go with it.
+		await banner.getByRole('button').click();
+		assert.equal(await tab.page.evaluate('document.activeElement.tagName'), 'CANVAS');
 		await hasSize(tab, '40 × 20 × 10');
 		await writeFile(file, complete);
 		await hasSize(tab, '80 × 60 × 58');
@@ -174,6 +177,32 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 		const remarks = tab.page.locator('.notice-warnings');
 		await remarks.getByText('1 remark about this file').click();
 		assert.match(await remarks.getByRole('listitem').innerText(), /not understood/);
+	});
+
+	test('a first model that cannot be drawn does not count as shown', async () => {
+		const { file, host, tab } = await open('undrawable/a.stl', await fixture('box-ascii.stl'));
+		await hasSize(tab, '40 × 20 × 10');
+		await key(tab, '5', 'ArrowUp', '+');
+		await tab.page.waitForTimeout(200);
+		const saved = tab.saved ?? assert.fail();
+		await tab.close();
+		const again = await show(host, { saved, before: `{
+			const original = window.getComputedStyle;
+			window.isBroken = true;
+			window.getComputedStyle = (...args) => { if (isBroken) throw new Error('test'); return original(...args); };
+		}` });
+		const banner = again.page.getByRole('alert');
+		await banner.getByText('The model cannot be drawn').waitFor();
+		await rm(file);
+		await banner.getByText('The file does not exist').waitFor();
+		assert.doesNotMatch(await banner.innerText(), /last good version/);
+		await again.page.evaluate('isBroken = false');
+		await writeFile(file, await fixture('box-ascii.stl'));
+		await hasSize(again, '40 × 20 × 10');
+		await again.page.waitForTimeout(200);
+		for (const [i, value] of saved.camera.position.entries()) {
+			assert.ok(Math.abs(value - (again.saved?.camera.position[i] ?? NaN)) < 1e-9, JSON.stringify([saved, again.saved]));
+		}
 	});
 
 	test('a computer without 3D graphics gets a reason', async () => {
