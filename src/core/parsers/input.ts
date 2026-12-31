@@ -16,8 +16,8 @@ export class ModelError extends Error {
 	override readonly name = 'ModelError';
 	/** Files that belong to the model, as far as they are known, as in `LoadedModel`. The error may go away when one of them changes. */
 	companionStates = new Map<string, string>();
-	/** The error may go away although no file changes, for example when another program unlocks the file. */
-	isTemporary = false;
+	/** Another program has locked the file. The error goes away without a change of the file. */
+	isLocked = false;
 }
 
 /** The file name without its ending, for parts that have no name of their own. */

@@ -9,7 +9,7 @@ export type WorkerAnswer =
 	| { type: 'progress'; text: string }
 	/** A packed `LoadedModel`, so that `client.ts` notices if it cannot be unpacked. */
 	| { type: 'loaded'; packed: Uint8Array }
-	| { type: 'failed'; text: string; companionStates: Map<string, string>; isTemporary: boolean };
+	| { type: 'failed'; text: string; companionStates: Map<string, string>; isLocked: boolean };
 
 const answer = (message: WorkerAnswer) => process.send?.(message);
 
@@ -17,7 +17,7 @@ process.on('message', async (file: string) => {
 	try {
 		answer({ type: 'loaded', packed: pack(await loadModel(file, (text) => answer({ type: 'progress', text }))) });
 	} catch (error) {
-		const { message, companionStates, isTemporary } = error instanceof ModelError ? error : new ModelError(`The file cannot be read (${error}).`);
-		answer({ type: 'failed', text: message, companionStates, isTemporary });
+		const { message, companionStates, isLocked } = error instanceof ModelError ? error : new ModelError(`The file cannot be read (${error}).`);
+		answer({ type: 'failed', text: message, companionStates, isLocked });
 	}
 });
