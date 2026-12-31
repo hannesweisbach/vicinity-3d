@@ -21,21 +21,28 @@ declare function acquireVsCodeApi(): {
 
 const host = acquireVsCodeApi();
 const app = document.querySelector('#app') as HTMLElement;
-const notices = new Notices(document.querySelector('.notices') as HTMLElement, () => host.postMessage({ type: 'reload' }));
+const notices = new Notices(document.querySelector('.notices') as HTMLElement, () => {
+	// The button goes away soon. Without this, the focus would go with it.
+	app.querySelector('canvas')?.focus();
+	host.postMessage({ type: 'reload' });
+});
 let viewer: Viewer | undefined;
+/** Version of the model in the viewer. Missing until the first one could be drawn. */
 let shown: string | undefined;
 
-function show(model: ModelDoc): void {
+function save(): void {
 	if (viewer) {
-		viewer.setModel(model);
-		return;
+		host.setState({ camera: viewer.camera, options: viewer.options });
 	}
-	const saved = host.getState();
-	const created = new Viewer(app, () => host.setState({ camera: created.camera, options: created.options }));
-	viewer = created;
+}
+
+function show(model: ModelDoc): void {
+	viewer ??= new Viewer(app, save);
 	viewer.setModel(model);
+	const saved = shown === undefined && host.getState();
 	if (saved) {
-		for (const name of ['perspective', 'grid', 'axes', 'edges', 'wireframe'] as const) {
+		// The camera also sets the projection.
+		for (const name of ['grid', 'axes', 'edges', 'wireframe'] as const) {
 			viewer.setOption(name, saved.options[name] ?? viewer.options[name]);
 		}
 		viewer.camera = saved.camera;
@@ -46,7 +53,7 @@ window.addEventListener('message', ({ data: message }: MessageEvent<HostToWebvie
 	if (message.type === 'progress') {
 		notices.showProgress(message.text);
 	} else if (message.type === 'problem') {
-		notices.showProblem(viewer ? `${message.text} You still see the last good version.` : message.text, message.action);
+		notices.showProblem(shown ? `${message.text} You still see the last good version.` : message.text, message.action);
 	} else if (message.type === 'model') {
 		try {
 			if (message.sha256 !== shown) {
