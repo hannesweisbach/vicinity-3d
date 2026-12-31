@@ -4,7 +4,8 @@
 //   npm run build && node scripts/vscode-check.mjs <folder for the pictures> file.stl …
 //
 // VICINITY_VSCODE=<path of the program> chooses another VS Code.
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,12 @@ const PROGRAM = process.env.VICINITY_VSCODE ?? '/Applications/Visual Studio Code
 
 /** Starts VS Code with copies of the files. `folder` holds them, for tests that change them. */
 export async function startVsCode(files) {
+	if (new Set(files.map((file) => basename(file))).size < files.length) {
+		throw new Error('Two of the files have the same name.');
+	}
 	const dir = await mkdtemp(join(tmpdir(), 'vicinity-3d-'));
+	// Also after an error. If VS Code does not start, Playwright ends this process without a chance to catch it.
+	process.once('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 	const folder = join(dir, 'models');
 	await mkdir(folder);
 	await Promise.all(files.map((file) => copyFile(file, join(folder, basename(file)))));
@@ -32,7 +38,7 @@ export async function startVsCode(files) {
 		'--skip-release-notes',
 		folder,
 	];
-	const row = (page, name) => page.locator('.explorer-folders-view .monaco-list-row', { hasText: name }).first();
+	const row = (page, name) => page.locator('.explorer-folders-view .monaco-list-row').filter({ has: page.getByText(name, { exact: true }) });
 	const start = async () => {
 		const app = await _electron.launch({ executablePath: PROGRAM, args, env });
 		const page = await app.firstWindow();
@@ -51,15 +57,17 @@ export async function startVsCode(files) {
 		/** Opens a file and waits until its tab shows a model or a problem. */
 		async open(name) {
 			await row(page, name).dblclick();
-			await page.locator('.tab.active', { hasText: name }).waitFor();
-			// The tab before needs a moment to go.
-			await page.waitForTimeout(500);
-			return this.text();
+			await page.locator('.tab.active').filter({ has: page.getByText(name, { exact: true }) }).waitFor();
+			return this.text(name);
 		},
-		/** The status line and all messages of the visible tab. */
-		async text() {
+		/** The status line and all messages of the visible tab with this file. */
+		async text(name) {
 			for (let i = 0; i < 300; i++) {
-				for (const frame of page.frames().filter((entry) => entry !== page.mainFrame())) {
+				for (const frame of page.frames()) {
+					// The page of the tab before can still be there for a moment.
+					if (await frame.title().catch(() => '') !== name) {
+						continue;
+					}
 					const texts = await frame.locator('.viewer-status, .notice-problem, .notice-warnings').allInnerTexts().catch(() => []);
 					if (texts.join('')) {
 						return texts.join(' | ').replaceAll('\n', ' ');
@@ -67,12 +75,9 @@ export async function startVsCode(files) {
 				}
 				await page.waitForTimeout(100);
 			}
-			throw new Error('The viewer shows nothing.');
+			throw new Error(`The viewer shows nothing for ${name}.`);
 		},
-		async stop() {
-			await app.close();
-			await rm(dir, { recursive: true, force: true, maxRetries: 5 });
-		},
+		stop: () => app.close(),
 	};
 }
 

@@ -3,3 +3,5 @@ dist/
 *.vsix
 .DS_Store
 .vscode-test/
+# From scripts/vscode-check.mjs. They can show your own models.
+pictures/
