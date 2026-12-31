@@ -39,6 +39,8 @@ export class ModelHost {
 	#problem: Extract<HostToWebview, { type: 'problem' }> | undefined;
 	#progress: string | undefined;
 	#allowsLarge = false;
+	/** Until such a version is shown. */
+	#allowsCutOff = false;
 
 	#work = new AbortController();
 	#reloadTimer: NodeJS.Timeout | undefined;
@@ -78,7 +80,8 @@ export class ModelHost {
 	/** The user wants to load the file now, even if it is very large or has just turned out to have no proper end. */
 	reload(): void {
 		this.#allowsLarge = true;
-		void this.#load(this.#problem?.action === SHOW_ANYWAY);
+		this.#allowsCutOff ||= this.#problem?.action === SHOW_ANYWAY;
+		void this.#load();
 	}
 
 	dispose(): void {
@@ -110,6 +113,9 @@ export class ModelHost {
 			if ((await this.#look()) && !this.#isDisposed) {
 				// Also stops the current work: what it reads may be half of the old and half of the new file.
 				this.#stop();
+				if (this.#progress) {
+					this.#setProgress('The file is changing');
+				}
 				this.#reloadTimer = setTimeout(() => void this.#load(), this.#environment.reloadDelay());
 			}
 			await wait(LOOK_INTERVAL);
@@ -127,7 +133,7 @@ export class ModelHost {
 		return hasChanged;
 	}
 
-	async #load(showsCutOff = false): Promise<void> {
+	async #load(): Promise<void> {
 		this.#stop();
 		this.#work = new AbortController();
 		const { signal } = this.#work;
@@ -144,10 +150,11 @@ export class ModelHost {
 				const loaded = await this.#environment.load(this.file, { signal, onProgress: (text) => this.#setProgress(text) });
 				companionStates = loaded.companionStates;
 				// If the shown version has no proper end either, the program probably never writes one.
-				if (loaded.model.mayBeCutOff && this.#loaded?.model.mayBeCutOff === false && !showsCutOff) {
+				if (loaded.model.mayBeCutOff && this.#loaded?.model.mayBeCutOff === false && !this.#allowsCutOff) {
 					problem = { text: 'The new version of the file may be cut off.', action: SHOW_ANYWAY };
 				} else if (!signal.aborted) {
 					this.#loaded = loaded;
+					this.#allowsCutOff = false;
 				}
 			}
 		} catch (error) {
