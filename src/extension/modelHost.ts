@@ -153,7 +153,7 @@ export class ModelHost {
 		} catch (error) {
 			if (error instanceof ModelError) {
 				companionStates = error.companionStates;
-				if (error.isTemporary) {
+				if (error.isLocked) {
 					this.#seen.set(this.file, BLOCKED);
 				}
 			}

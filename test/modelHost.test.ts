@@ -181,11 +181,11 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		await width(80);
 	});
 
-	test('is loaded again without a change if it could not be read for a moment', async () => {
+	test('is loaded again without a change if it was locked for a moment', async () => {
 		let attempts = 0;
 		const load: ModelHostEnvironment['load'] = async (path, { onProgress }) => {
 			if (attempts++ === 0) {
-				throw Object.assign(new ModelError('Another program is using this file.'), { isTemporary: true });
+				throw Object.assign(new ModelError('Another program is using this file.'), { isLocked: true });
 			}
 			return loadModel(path, onProgress);
 		};

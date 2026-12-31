@@ -166,9 +166,10 @@ what, why, and which packages it affects.
   Watchers also miss changes on network drives, in WSL and in containers, and in the target
   of a link. Instead, the host compares dates and size of the model and its companions four
   times a second, but only while a tab shows the model.
-- **A locked file is loaded as soon as it can be read.** The end of a lock, or a network drive that
-  answers again, changes neither dates nor size. So after such an error, the host tries to read the
-  first byte each time it looks. Loading the file again and again would make the banner flicker.
+- **A locked file is loaded as soon as it can be read.** The end of a lock changes neither dates nor
+  size. So the host tries to read the first byte each time it looks. Loading the file again and again
+  would make the banner flicker. After errors of the storage itself, nothing is repeated: the user
+  presses *Try again*.
 - **A change stops the current loading at once.** It may have read half of the old and half
   of the new file. Some formats, such as OBJ, do not show that they are cut off.
 - **A model says whether its file may be cut off:** the new field `mayBeCutOff` in `ModelDoc`.
