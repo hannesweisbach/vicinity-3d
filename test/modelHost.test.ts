@@ -108,6 +108,35 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		assert.equal((await next('model')).model.shapes[0]?.indices.length, 7 * 3);
 	});
 
+	test('may be cut off until it is shown, once the user has agreed', async () => {
+		const facets = new TextDecoder().decode(await fixture('box-ascii.stl')).split(/(?<=endfacet\r?\n)/);
+		const saveFacets = (count: number) => writeFile(file, facets.slice(0, count).join(''));
+		let isAccepted = false;
+		const { file, host, next, width } = await open('changes-again/a.stl', facets.join(''), {
+			load: async (path, { onProgress, signal }) => {
+				if (isAccepted) {
+					// The program writes the next part while the version before is still being read.
+					isAccepted = false;
+					await saveFacets(7);
+					await once(signal ?? assert.fail(), 'abort');
+				}
+				return loadModel(path, onProgress);
+			},
+		});
+		await width(40);
+		await saveFacets(5);
+		assert.equal((await next('problem')).action, 'Show anyway');
+		isAccepted = true;
+		host.reload();
+		await next('progress', ({ text }) => text === 'The file is changing');
+		assert.equal((await next('model')).model.shapes[0]?.indices.length, 7 * 3);
+		// The agreement is used up.
+		await writeFile(file, facets.join(''));
+		await next('model');
+		await saveFacets(5);
+		await next('problem');
+	});
+
 	test('is loaded again when only the content is different, not the size or the date', async () => {
 		const text = new TextDecoder().decode(await fixture('box-ascii.stl'));
 		const file = join(hosts.dir, 'same-date', 'a.stl');

@@ -39,7 +39,7 @@ export type HostToWebview =
 export type WebviewToHost =
 	/** The webview can receive messages. It sends this again after it was hidden and rebuilt. */
 	| { type: 'ready' }
-	/** The user wants to load the file now, even if it is very large. */
+	/** The user wants to load the file now, even if it is very large. After a problem, this also agrees to what its button offers. */
 	| { type: 'reload' }
 	| { type: 'changeNotes'; change: NotesChange }
 	/** The user removed the agent's highlights. */
