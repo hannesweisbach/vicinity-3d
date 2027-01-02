@@ -44,14 +44,15 @@ export function decodeText(bytes: Uint8Array): string {
 
 /**
  * Splits a text into lines without copying it as a whole. Line numbers start at 1. As in
- * VS Code, a file may mix all kinds of line ends: `\n`, `\r\n` and `\r`.
+ * VS Code, a file may mix all kinds of line ends: `\n`, `\r\n` and `\r`. Only the last line can
+ * have none, for example because the file is cut off.
  */
-export function* linesOf(text: string): Generator<{ line: string; number: number }> {
+export function* linesOf(text: string): Generator<{ line: string; number: number; hasEnd: boolean }> {
 	const lineEnd = /\r\n?|\n/g;
 	let start = 0;
 	for (let number = 1; start < text.length; number++) {
 		const end = lineEnd.exec(text);
-		yield { line: text.slice(start, end?.index).trim(), number };
+		yield { line: text.slice(start, end?.index).trim(), number, hasEnd: end !== null };
 		start = end ? lineEnd.lastIndex : text.length;
 	}
 }
