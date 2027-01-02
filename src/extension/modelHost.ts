@@ -104,7 +104,7 @@ export class ModelHost {
 		void this.#load();
 	}
 
-	/** The user does not want to wait any longer. The file is loaded again when it changes. */
+	/** The user does not want to wait any longer. This also cancels a reload that has just started. The file is loaded again when it changes. */
 	stopLoading(): void {
 		// It may have finished while the message was on its way.
 		if (this.#progress) {
