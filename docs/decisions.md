@@ -183,7 +183,8 @@ what, why, and which packages it affects.
 - **The user can stop a file that takes unusually long.** After 10 s and half a second for each MB,
   the viewer says so and offers a button. Loading continues until then, and the message goes away
   when the model is ready. Nothing asks for a confirmation, because files are loaded again with every
-  change. For this, `messages.ts` has a new message `stop`, and `progress` has an `action`.
+  change. *Stop* cancels whatever is being loaded, also a reload that has just started. For this,
+  `messages.ts` has a new message `stop`, and `progress` has an `action`.
 - **The user can allow more memory.** If a model needs more than the setting `vicinity3d.memoryLimit`
   (2 GB), the message has the button *Allow 4 GB*. It counts for this file until the tab is closed.
   There is no higher choice, because VS Code cannot use more than 4 GB for the JavaScript data of
