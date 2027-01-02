@@ -21,7 +21,7 @@ export class Notices {
 		fill(this.#progress, action ? text : `${text} …`, action, this.#actions.onProgress);
 		// The page itself says that it is loading, until there is something better to say.
 		if (!this.#progress.isConnected) {
-			this.#replace(this.#progress, this.#problem, this.#warnings);
+			this.#replace(this.#progress, this.#warnings);
 		}
 	}
 

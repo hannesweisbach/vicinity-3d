@@ -194,7 +194,8 @@ what, why, and which packages it affects.
 - **The message `file` was removed** from `messages.ts`. The page already contains the name,
   and nothing else used it.
 - **The message `problem` has an `action`,** the label of its button. Without it, there is no
-  button, for example for a version from Git, which is not a file on disk.
+  button, for example for a version from Git, which is not a file on disk. As soon as the file is
+  loaded again, `progress` removes the problem. Its button would only start the loading anew.
 - **Remarks of the parsers are shown** at the bottom of the viewer, closed at first.
 - **The same model can be open in several tabs.** They share the host, but each has its own
   camera.
