@@ -188,7 +188,9 @@ what, why, and which packages it affects.
 - **The user can allow more memory.** If a model needs more than the setting `vicinity3d.memoryLimit`
   (2 GB), the message has the button *Allow 4 GB*. It counts for this file until the tab is closed.
   There is no higher choice, because VS Code cannot use more than 4 GB for the JavaScript data of
-  a process. A workspace cannot change the setting, because it is about the computer.
+  a process. A workspace cannot change the setting, because it is about the computer. If its value
+  is not a number, such as `"4 GB"`, 2 GB count. Nothing says so at once, but if a model needs more,
+  the message names the 2 GB and offers 4 GB.
 - **The page of a hidden tab is not kept** (`retainContextWhenHidden` is off). Each page needs
   memory on the graphics card, and browsers allow only a few at once. Camera and switches are
   saved, and the host still has the model.

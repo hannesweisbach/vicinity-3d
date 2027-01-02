@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { loadModel } from '../src/core/loadModel.ts';
 import { ModelError } from '../src/core/parsers/input.ts';
 import type { ModelHostEnvironment } from '../src/extension/modelHost.ts';
-import { patienceFor } from '../src/extension/modelHost.ts';
+import { memoryLimitOf, patienceFor } from '../src/extension/modelHost.ts';
 import type { HostToWebview } from '../src/shared/messages.ts';
 import { LARGEST_MEMORY_LIMIT, MemoryError } from '../src/worker/client.ts';
 import { startHosts } from './helpers/hosts.ts';
@@ -314,6 +314,12 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 
 	test('has more time if it is large', () => {
 		assert.deepEqual([0, 20e6, 100e6].map(patienceFor), [10_000, 20_000, 60_000]);
+	});
+
+	test('has a memory limit, whatever the setting says', () => {
+		assert.deepEqual([0.5, 2, 3.3, 4].map(memoryLimitOf), [512, 2048, 3379, 4096]);
+		assert.deepEqual([0, -1, 64].map(memoryLimitOf), [512, 512, 4096]);
+		assert.deepEqual(['4 GB', null, undefined].map(memoryLimitOf), [2048, 2048, 2048]);
 	});
 
 	test('is only looked at while somebody listens', async () => {

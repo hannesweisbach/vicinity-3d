@@ -5,7 +5,7 @@ import { BLOCKED, companionPath, isBlocked, stateOf } from '../core/loadModel.ts
 import { ModelError } from '../core/parsers/input.ts';
 import type { HostToWebview } from '../shared/messages.ts';
 import type { LoadOptions } from '../worker/client.ts';
-import { LARGEST_MEMORY_LIMIT, MemoryError } from '../worker/client.ts';
+import { LARGEST_MEMORY_LIMIT, MEMORY_LIMIT, MemoryError } from '../worker/client.ts';
 
 /** In bytes. Larger files are only loaded if the user agrees. */
 const LARGE_FILE = 300e6;
@@ -23,6 +23,11 @@ const ALLOW_MEMORY = `Allow ${LARGEST_MEMORY_LIMIT / 1024} GB`;
  */
 export function patienceFor(bytes: number): number {
 	return 10_000 + (bytes / 1e6) * 500;
+}
+
+/** In MB, from the setting in GB. VS Code passes on wrong values as well, even a text such as “4 GB”. */
+export function memoryLimitOf(setting: unknown): number {
+	return typeof setting === 'number' ? Math.round(Math.min(Math.max(setting, 0.5) * 1024, LARGEST_MEMORY_LIMIT)) : MEMORY_LIMIT;
 }
 
 /** In ms: how often to look for changes. */
