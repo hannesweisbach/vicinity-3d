@@ -262,7 +262,7 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 	});
 
 	test('can be stopped if it takes unusually long', async () => {
-		const { file, host, next, width } = await open('slow/a.stl', await fixture('box-ascii.stl'), { patience: () => 200, load: hosts.slowAtFirst() });
+		const { file, host, next, width } = await open('slow/a.stl', await fixture('box-ascii.stl'), { patience: () => 200, load: hosts.slowAtFirst(2) });
 		const slow = await next('progress', ({ action }) => action === 'Stop');
 		assert.match(slow.text, /unusually long/);
 		// A webview that opens now gets the button as well.
@@ -274,6 +274,11 @@ describe('an open model file', { concurrency: true, timeout: 60_000 }, () => {
 		assert.deepEqual(current(), [slow]);
 		host.stopLoading();
 		assert.deepEqual(await next('problem'), { type: 'problem', text: 'Loading was stopped.', action: 'Try again' });
+		// While it is loading again, the old message and its button are gone.
+		host.reload();
+		assert.deepEqual(current(), [{ type: 'progress', text: 'Reading the file' }]);
+		host.stopLoading();
+		await next('problem');
 		await writeFile(file, await fixture('bracket-coarse.stl'));
 		await width(80);
 		// Too late: nothing is loading any more.

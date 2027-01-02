@@ -19,7 +19,7 @@ export interface ScreenshotOptions {
 }
 
 export type HostToWebview =
-	/** The model is still loading; `text` says what is happening. `action` is the label of a button that sends `stop`. */
+	/** The model is still loading; `text` says what is happening. Removes a `problem`. `action` is the label of a button that sends `stop`. */
 	| { type: 'progress'; text: string; action?: string }
 	/** A new model, or a new version of it. Ends `progress` and removes a `problem`. */
 	| { type: 'model'; model: ModelDoc; sha256: string }

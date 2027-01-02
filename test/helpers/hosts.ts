@@ -22,14 +22,12 @@ export async function startHosts() {
 	};
 	return {
 		dir,
-		/** Loads the first version of a file until somebody stops it, and later versions as usual. */
-		slowAtFirst(): ModelHostEnvironment['load'] {
-			let isFirst = true;
+		/** The first attempts to load a file last until somebody stops them. Later ones work as usual. */
+		slowAtFirst(attempts: number): ModelHostEnvironment['load'] {
 			return (file, options) => {
-				if (!isFirst) {
+				if (attempts-- <= 0) {
 					return environment.load(file, options);
 				}
-				isFirst = false;
 				return new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal?.reason)));
 			};
 		},

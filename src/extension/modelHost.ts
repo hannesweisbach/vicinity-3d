@@ -183,6 +183,7 @@ export class ModelHost {
 		this.#stop();
 		this.#work = new AbortController();
 		const { signal } = this.#work;
+		this.#problem = undefined;
 		this.#progress = undefined;
 		this.#setProgress('Reading the file');
 		// Before reading, so that a change in the meantime is noticed.

@@ -159,11 +159,17 @@ describe('editor tab', { concurrency: 4, timeout: 90_000 }, () => {
 	test('loading that takes unusually long can be stopped', async () => {
 		const file = join(hosts.dir, 'slow.stl');
 		await writeFile(file, await fixture('box-ascii.stl'));
-		const tab = await show(hosts.open(file, { patience: () => 200, load: hosts.slowAtFirst() }));
+		const tab = await show(hosts.open(file, { patience: () => 200, load: hosts.slowAtFirst(2) }));
 		const progress = tab.page.getByRole('status').filter({ hasText: 'unusually long' });
+		const problem = tab.page.getByRole('alert');
 		await progress.getByRole('button', { name: 'Stop' }).click();
-		assert.match(await tab.page.getByRole('alert').innerText(), /^Loading was stopped\.\s*Try again$/);
+		assert.match(await problem.innerText(), /^Loading was stopped\.\s*Try again$/);
 		await progress.waitFor({ state: 'detached' });
+		await problem.getByRole('button').click();
+		await progress.waitFor();
+		assert.equal(await problem.count(), 0);
+		await progress.getByRole('button', { name: 'Stop' }).click();
+		await problem.waitFor();
 		await writeFile(file, await fixture('bracket-coarse.stl'));
 		await hasSize(tab, '80 × 60 × 58');
 		assert.deepEqual(tab.errors, []);
