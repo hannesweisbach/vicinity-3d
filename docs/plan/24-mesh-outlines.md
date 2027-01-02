@@ -1,6 +1,6 @@
 # 24: Outlines of meshes
 
-Status: todo
+Status: in progress
 Needs: 07
 Size: S
 
@@ -15,11 +15,11 @@ drawing: the lines have no `ref`, and nobody can select them.
 
 - `src/core/parsers/modelBuilder.ts`
 - `webview/modelScene.ts`
-- `src/core/creases.ts` on the branch `mesh-outlines`
+- `src/core/creases.ts` and `test/creases.test.ts`
 
 ## Already there
 
-The branch `mesh-outlines` has a version that works for the fixtures. It draws a line where triangles
+This branch has a version that works for the fixtures. It draws a line where triangles
 meet at more than 31 degrees, and takes 0.4 s for a million triangles.
 
 It was taken out of package 06, because every correction for one kind of file made another kind worse.
@@ -46,9 +46,11 @@ still wrong:
 ## Watch out
 
 - Look at the real files first, and only correct what goes wrong there. Extra or missing lines are ugly, but not dangerous.
-- Try the simplest rule first. The first version of `creases.ts` on that branch gives the same lines for all fixtures as the last one.
+- Try the simplest rule first. The version of `creases.ts` in the first commit of this branch gives the same lines for all fixtures as the last one.
 - Shapes with `edges` must not have outlines.
 
 ## Handoff notes
 
-None yet.
+**Resume here:** open real exports with the version of the first commit and with the last one, and
+compare the lines. If the simple one is good enough, remove the second commit. Do not correct the
+cases above before a real file shows them. No test fails.

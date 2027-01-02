@@ -137,10 +137,6 @@ what, why, and which packages it affects.
   difference is 5.
 - **Edges are on by default and can be switched off** (key E), as in other CAD programs. They
   are dark on surfaces and bright in a wireframe.
-- **Meshes have no edges yet.** The file does not contain them, and finding them is package 10. A
-  first version drew outlines where triangles meet at an angle. They have become package 24, because
-  a file does not tell whether a very thin triangle is real or a rounding error. Real exports have to
-  show which cases matter. The shades tell the faces apart without them.
 - **The zoom stops in front of the surface** it goes to, at 1/5000 of the model size. This applies
   to the wheel, the keys and two fingers.
 - **In a wireframe, only what is drawn stops the zoom.** Lines up to 10 pixels from the pointer come
@@ -202,3 +198,20 @@ what, why, and which packages it affects.
 - **Remarks of the parsers are shown** at the bottom of the viewer, closed at first.
 - **The same model can be open in several tabs.** They share the host, but each has its own
   camera.
+
+## 2026-12-29: Outlines of meshes (package 24, not finished)
+
+- **Outlines are only a drawing.** `creasesOf` finds the lines where triangles meet at more than 31
+  degrees. They have no `ref`, because package 10 does the real recognition. Its edges replace them
+  without a change in the viewer. The limit hides the strips of small round holes from OpenSCAD, and
+  also slopes of 30 degrees or less; the light still shows those.
+- **They are part of the model** (`outlines` of `Shape`, a change to `model.ts`). `ModelBuilder` finds
+  them, so this happens in the process that reads files. The viewer took 1 s for a million triangles,
+  and nobody could stop it. Shapes with `edges` have none.
+- **A triangle without area never decides about an outline.** It only fills the gap where a corner
+  lies on the side of another triangle, and becomes a part of the face at its longest side. What is
+  thinner than the rounding of a text file with six digits has no area.
+- **Far from zero, the digits of the file decide what is thin.** `ModelBuilder` moves such shapes to
+  zero, but their coordinates were rounded before that. It looks at 3000 of them to see how many
+  digits the file has. Six digits for every file would remove thin faces from exact ones. Whole
+  numbers, and numbers that all have fewer than six digits, count as exact.

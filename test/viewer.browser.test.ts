@@ -219,6 +219,23 @@ describe('viewer in the browser', { concurrency: 4 }, () => {
 		assert.ok(Math.max(...(await brightnessAround(edge))) > 150);
 	});
 
+	test('outlines separate the faces of a mesh', async () => {
+		const page = await open('bracket-fine.stl');
+		await page.keyboard.press('g');
+		await page.keyboard.press('a');
+		// Between the slope of a gusset and its side, and in the middle of the base.
+		const [edge, plain]: [Vec3, Vec3] = [[33, 9.5, 20.5], [12, -22, 8]];
+		const darkestAround = async (point: Vec3) => {
+			const [x, y] = placeOf(await cameraOf(page), point);
+			const around = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [x + dx / WIDTH, y + dy / HEIGHT]));
+			return Math.min(...(await pixels(page, around)).map((color) => Math.max(...color.slice(0, 3))));
+		};
+		assert.ok((await darkestAround(edge)) < 60);
+		assert.ok((await darkestAround(plain)) > 100);
+		await button(page, 'Edges').click();
+		assert.ok((await darkestAround(edge)) > 80);
+	});
+
 	test('mouse and keyboard move the camera', async () => {
 		const page = await open('box');
 		const drag = async (dx: number, dy: number, options: { button?: 'left' | 'right' | 'middle' } = {}) => {
